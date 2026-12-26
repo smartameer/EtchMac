@@ -59,6 +59,7 @@ class ThemeMixin:
             " QFrame#segment QPushButton { background: transparent; border: none; border-radius: 6px; }"
             " QFrame#segment QPushButton:hover { background: rgba(142, 142, 147, 0.35); }"
             " QFrame#segment QPushButton:default { background: #0a84ff; }"
+            " QFrame#segment QPushButton:checked { background: #0a84ff; color: white; }"
         )
         row = QHBoxLayout(segment)
         row.setContentsMargins(0, 0, 0, 0)

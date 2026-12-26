@@ -14,6 +14,7 @@ from .features.artwork import ArtworkMixin
 from .ui.cards import CardsMixin
 from .features.connection import ConnectionMixin
 from .ui.dialogs import DialogsMixin
+from .features.depth_preview import DepthPreviewMixin
 from .features.gcode_actions import GcodeMixin
 from .features.job import JobMixin
 from .ui.layout import LayoutMixin
@@ -23,7 +24,7 @@ from .features.projects import ProjectsMixin
 from .ui.theme import ThemeMixin
 
 
-class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, MachineMixin, ConnectionMixin, ArtworkMixin, GcodeMixin, PreviewMixin, JobMixin, ProjectsMixin, QMainWindow):
+class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, MachineMixin, ConnectionMixin, ArtworkMixin, GcodeMixin, DepthPreviewMixin, PreviewMixin, JobMixin, ProjectsMixin, QMainWindow):
     def __init__(self, demo_mode: bool = False) -> None:
         super().__init__()
         self.demo_mode = demo_mode
@@ -40,6 +41,7 @@ class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, M
         self.bottom_collapsed = False
         self._bottom_height = 200
         self.status_report = GrblStatus(raw="", state="Disconnected")
+        self.alarm_message: str | None = None
         self.current_position = (0.0, 0.0, 0.0)
         self.position_marker: QGraphicsEllipseItem | None = None
         self._guide_items: list = []
@@ -97,6 +99,9 @@ class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, M
         self.emergency_button.setEnabled(self.connected)
         self.emergency_button.setVisible(self.connected)
         self.stop_segment.setVisible(self.connected)
+        alarm_action = getattr(self, "alarm_action", None)
+        if alarm_action is not None:
+            alarm_action.setEnabled(self.alarm_message is not None)
         has_content = self.artwork_pixmap is not None or bool(self.gcode_editor.toPlainText().strip())
         self.fit_button.setVisible(has_content)
         self.fit_segment.setVisible(has_content)

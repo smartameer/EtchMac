@@ -9,6 +9,7 @@ from ...gcode import parse_motion_segments
 class PreviewMixin:
     def render_preview(self) -> None:
         self._selection_item = None
+        self._frame_outline = None
         self.preview_scene.clear()
         self.position_marker = None
         self._guide_items = []
@@ -61,6 +62,8 @@ class PreviewMixin:
                 pen,
             )
         self._update_position_marker()
+        if getattr(self, "_frame_bounds", None) is not None:
+            self._show_frame_outline(self._frame_bounds)
         self.fit_preview()
 
     def _draw_artwork(self, pixmap: QPixmap, width_mm: float, height_mm: float) -> None:

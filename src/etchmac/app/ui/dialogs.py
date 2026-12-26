@@ -8,14 +8,17 @@ from .settings_dialog import SettingsDialog
 
 class DialogsMixin:
     def show_settings(self) -> None:
-        dialog = SettingsDialog(self, self._auto_sleep, self._theme)
+        dialog = SettingsDialog(self, self._auto_sleep, self._theme, self._solid_pixels)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         self._auto_sleep = dialog.auto_sleep.isChecked()
         self._theme = dialog.theme_combo.currentData()
+        self._solid_pixels = dialog.solid_pixels.isChecked()
         self._settings.setValue("autoSleep", self._auto_sleep)
         self._settings.setValue("theme", self._theme)
+        self._settings.setValue("solidPixels", self._solid_pixels)
         self._apply_theme()
+        self._refresh_depth_view()
 
     def show_safety(self) -> None:
         QMessageBox.warning(

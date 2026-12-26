@@ -7,6 +7,24 @@ from time import monotonic
 
 Vector3 = tuple[float, float, float]
 
+ALARM_DESCRIPTIONS = {
+    1: "Hard limit triggered. Machine position may be lost; re-home before continuing.",
+    2: "Soft limit exceeded. The target move is outside the machine travel.",
+    3: "Reset while in motion. Machine position may be lost.",
+    4: "Probe failed: probe already triggered at start.",
+    5: "Probe failed: no contact made.",
+    6: "Homing failed: reset during the cycle.",
+    7: "Homing failed: safety door opened.",
+    8: "Homing failed: could not pull off the limit switch.",
+    9: "Homing failed: could not find the limit switch.",
+}
+
+
+def describe_alarm(line: str) -> str:
+    code = line.split(":", 1)[1].strip() if ":" in line else ""
+    description = ALARM_DESCRIPTIONS.get(int(code)) if code.isdigit() else None
+    return f"{line}\n\n{description}" if description else line
+
 
 @dataclass(frozen=True, slots=True)
 class GrblStatus:

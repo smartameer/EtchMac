@@ -7,10 +7,8 @@ from ...gcode import RasterSettings, image_to_gcode, outline_to_gcode
 
 
 class GcodeMixin:
-    def generate_gcode(self) -> None:
-        if self.image_path is None:
-            return
-        settings = RasterSettings(
+    def _raster_settings(self) -> RasterSettings:
+        return RasterSettings(
             width_mm=self.width_input.value(),
             height_mm=self.height_input.value(),
             pixels_per_mm=self.resolution_input.value(),
@@ -20,6 +18,11 @@ class GcodeMixin:
             air_assist=self._air_command() if self.air_toggle.isChecked() else None,
             passes=self.passes_input.value(),
         )
+
+    def generate_gcode(self) -> None:
+        if self.image_path is None:
+            return
+        settings = self._raster_settings()
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             if self.operation_mode.currentData() == "cut":
@@ -33,7 +36,13 @@ class GcodeMixin:
             QApplication.restoreOverrideCursor()
         self.gcode_editor.setPlainText("\n".join(commands))
         self.render_preview()
+        self._refresh_depth_view()
         self._log("INFO", f"Generated {len(commands):,} G-code lines", "#8fc7ff")
+
+    def _on_passes_changed(self, _value: int) -> None:
+        if self.image_path is None or self.streamer.is_active:
+            return
+        self.generate_gcode()
 
     def open_gcode(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(

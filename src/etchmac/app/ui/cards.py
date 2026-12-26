@@ -103,6 +103,37 @@ class CardsMixin:
         feed_row.addWidget(self.passes_input)
         layout.addLayout(feed_row)
 
+        depth_grid = QGridLayout()
+        self.laser_watts = FloatStepperBox()
+        self.laser_watts.setRange(0.1, 100)
+        self.laser_watts.setDecimals(1)
+        self.laser_watts.setValue(10.0)
+        self.laser_watts.setSuffix(" W")
+        self.spot_input = FloatStepperBox()
+        self.spot_input.setRange(0.01, 2.0)
+        self.spot_input.setDecimals(3)
+        self.spot_input.setValue(0.100)
+        self.spot_input.setSuffix(" mm")
+        depth_grid.addWidget(QLabel("Laser"), 0, 0)
+        depth_grid.addWidget(self.laser_watts, 0, 1)
+        depth_grid.addWidget(QLabel("Spot"), 0, 2)
+        depth_grid.addWidget(self.spot_input, 0, 3)
+        layout.addLayout(depth_grid)
+
+        for field in (
+            self.laser_watts,
+            self.spot_input,
+            self.power_slider,
+            self.feed_rate,
+            self.passes_input,
+            self.threshold_input,
+            self.width_input,
+            self.height_input,
+            self.resolution_input,
+        ):
+            field.valueChanged.connect(self._refresh_depth_view)
+        self.passes_input.valueChanged.connect(self._on_passes_changed)
+
         air_row = QHBoxLayout()
         self.air_toggle = QCheckBox("Air assist")
         self.air_toggle.setToolTip(
@@ -159,6 +190,7 @@ class CardsMixin:
         self.operation_mode.addItem("Cut", "cut")
         self.operation_mode.setToolTip("Etch engraves the artwork. Cut mode is not designed yet.")
         mode_row.addWidget(self.operation_mode, 1)
+        self.operation_mode.currentIndexChanged.connect(self._refresh_depth_view)
         layout.addLayout(mode_row)
 
         settings = QGridLayout()

@@ -99,7 +99,7 @@ class ArtworkMixin:
 
     def _update_selection_buttons(self) -> None:
         has_rect = self._selection_rect is not None
-        self.crop_button.setDefault(self._selection_mode == "crop" and has_rect)
+        self.crop_button.setDefault(self._selection_mode == "crop")
         self.resize_button.setDefault(self._selection_mode == "resize" and has_rect)
 
     def _apply_crop_selection(self) -> None:

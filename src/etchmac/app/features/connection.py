@@ -6,7 +6,7 @@ from PyQt6.QtCore import QIODeviceBase, Qt, QTimer
 from PyQt6.QtGui import QColor
 from PyQt6.QtSerialPort import QSerialPort, QSerialPortInfo
 from PyQt6.QtWidgets import QMessageBox
-from ...grbl import GrblStatus, StreamState, parse_status_report
+from ...grbl import GrblStatus, StreamState, describe_alarm, parse_status_report
 
 
 class ConnectionMixin:
@@ -110,6 +110,10 @@ class ConnectionMixin:
         normalized = line.lower()
         if normalized.startswith(("error", "alarm")):
             self._frame_queue.clear()
+            self._clear_frame_outline()
+            if normalized.startswith("alarm"):
+                self.alarm_message = describe_alarm(line)
+                self._update_controls()
         if normalized == "ok" and self._frame_queue:
             self._send_next_frame_line()
             return
@@ -126,6 +130,22 @@ class ConnectionMixin:
             self.job_timer.stop()
             self._update_controls()
             QMessageBox.critical(self, "Job stopped", f"GRBL reported: {line}")
+        elif normalized.startswith("alarm"):
+            QMessageBox.warning(self, "GRBL alarm", describe_alarm(line))
+
+    def show_alarms(self) -> None:
+        if self.alarm_message is None:
+            QMessageBox.information(self, "Alarms", "No alarm is active.")
+            return
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Alarm")
+        box.setText(self.alarm_message)
+        clear_button = box.addButton("Clear Alarm ($X)", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is clear_button:
+            self.send_command("$X")
 
     def _complete_connection(self) -> None:
         if self.connected:
@@ -213,6 +233,10 @@ class ConnectionMixin:
 
     def _apply_status(self, report: GrblStatus) -> None:
         self.status_report = report
+        if report.state == "Alarm":
+            self.alarm_message = self.alarm_message or "Controller reports Alarm state; no ALARM:n code was received."
+        else:
+            self.alarm_message = None
         if report.work_position is not None:
             self.current_position = report.work_position
             x, y, z = report.work_position

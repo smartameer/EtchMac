@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, parent: QWidget, auto_sleep: bool, theme: str) -> None:
+    def __init__(self, parent: QWidget, auto_sleep: bool, theme: str, solid_pixels: bool) -> None:
         super().__init__(parent)
         self.setWindowTitle("Settings")
         layout = QVBoxLayout(self)
@@ -25,6 +25,9 @@ class SettingsDialog(QDialog):
         self.auto_sleep = QCheckBox("Send $SLP when a job completes")
         self.auto_sleep.setChecked(auto_sleep)
         form.addRow("Auto Sleep", self.auto_sleep)
+        self.solid_pixels = QCheckBox("3D view: full depth for every engraved pixel")
+        self.solid_pixels.setChecked(solid_pixels)
+        form.addRow("Solid pixels", self.solid_pixels)
         layout.addLayout(form)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel

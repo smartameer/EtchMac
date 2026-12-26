@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 from ...appearance import field_colours, install_pointer_cursor
+from ...depth_view import DepthView
 from ...widgets import BottomPanel, PopupField, PreviewView, RulerWidget
 
 from .projects_view import ProjectsView
@@ -66,6 +67,7 @@ class LayoutMixin:
         self._settings = QSettings("EtchMac", "EtchMac macOS")
         self._auto_sleep = self._settings.value("autoSleep", False, type=bool)
         self._theme = self._settings.value("theme", "system", type=str)
+        self._solid_pixels = self._settings.value("solidPixels", True, type=bool)
         self._apply_theme()
         self._build_menu()
 
@@ -113,7 +115,11 @@ class LayoutMixin:
         self.resize_button.setToolTip("Drag a box to set the new size and regenerate G-code")
         self.resize_button.clicked.connect(lambda: self.toggle_selection("resize"))
         self.resize_button.setVisible(False)
-        self.fit_segment = self._segment(self.fit_button, self.crop_button, self.resize_button)
+        self.depth_button = QPushButton("3D")
+        self.depth_button.setCheckable(True)
+        self.depth_button.setToolTip("Show the estimated engraving depth in 3D (uncalibrated)")
+        self.depth_button.toggled.connect(self._toggle_depth_view)
+        self.fit_segment = self._segment(self.fit_button, self.crop_button, self.resize_button, self.depth_button)
         self.fit_segment.setVisible(False)
         bar.addWidget(self.fit_segment)
 
@@ -188,7 +194,10 @@ class LayoutMixin:
         grid.addWidget(corner, 0, 0)
         grid.addWidget(self.horizontal_ruler, 0, 1)
         grid.addWidget(self.vertical_ruler, 1, 0)
+        self.depth_view = DepthView()
+        self.depth_view.setVisible(False)
         grid.addWidget(self.preview_view, 1, 1)
+        grid.addWidget(self.depth_view, 1, 1)
         outer.addLayout(grid, 1)
         return container
 
@@ -281,6 +290,12 @@ class LayoutMixin:
         self.save_gcode_action = QAction("Download G-code…", self)
         self.save_gcode_action.triggered.connect(self.save_gcode)
         self.playground_menu.addAction(self.save_gcode_action)
+        self.playground_menu.addSeparator()
+        preview_menu = self.playground_menu.addMenu("Preview")
+        preview_menu.addAction("Fit", self.fit_preview)
+        preview_menu.addAction("Resize", lambda: self.toggle_selection("resize"))
+        preview_menu.addAction("Crop", lambda: self.toggle_selection("crop"))
+        preview_menu.addAction("3D", self.depth_button.toggle)
         self.pages.currentChanged.connect(self._on_page_changed)
         self._on_page_changed(self.pages.currentIndex())
 
@@ -294,6 +309,9 @@ class LayoutMixin:
         machine_menu.addAction("Set Home Position (G28.1)", self.set_home_position)
         machine_menu.addAction("Go to Home (G28)", self.go_home)
         machine_menu.addAction("Go to Work Zero (X0 Y0)", self.go_to_work_zero)
+        machine_menu.addSeparator()
+        self.alarm_action = machine_menu.addAction("Alarms...", self.show_alarms)
+        self.alarm_action.setEnabled(False)
 
         window_menu = self.menuBar().addMenu("Window")
         projects_action = QAction("Projects", self)

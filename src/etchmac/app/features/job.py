@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QMessageBox
+from PyQt6.QtCore import QRectF
+from PyQt6.QtGui import QColor, QPen
+from PyQt6.QtWidgets import QGraphicsRectItem, QMessageBox
 from ...gcode import parse_motion_segments
 from ...grbl import StreamState
 
@@ -15,15 +17,35 @@ class JobMixin:
         corners = [(left, bottom), (right, bottom), (right, top), (left, top), (left, bottom)]
         self._frame_queue = ["M5", "G90"] + [f"G0 X{x:.3f} Y{y:.3f}" for x, y in corners]
         self._log("FRAME", "Tracing job outline with laser off", "#72c7ff")
+        self._show_frame_outline(bounds)
         self._send_next_frame_line()
         self._update_controls()
 
+    def _show_frame_outline(self, bounds: tuple[float, float, float, float]) -> None:
+        self._clear_frame_outline()
+        self._frame_bounds = bounds
+        left, bottom, right, top = bounds
+        item = QGraphicsRectItem(QRectF(left, -top, right - left, top - bottom))
+        item.setPen(QPen(QColor("#0a84ff"), 0))
+        item.setZValue(8)
+        self.preview_scene.addItem(item)
+        self._frame_outline = item
+
+    def _clear_frame_outline(self) -> None:
+        item = getattr(self, "_frame_outline", None)
+        if item is not None and item.scene() is self.preview_scene:
+            self.preview_scene.removeItem(item)
+        self._frame_outline = None
+        self._frame_bounds = None
+
     def _send_next_frame_line(self) -> None:
         if not self._frame_queue:
+            self._clear_frame_outline()
             self._update_controls()
             return
         if not self.send_command(self._frame_queue.pop(0)):
             self._frame_queue.clear()
+            self._clear_frame_outline()
             self._update_controls()
 
     def _job_bounds(self) -> tuple[float, float, float, float] | None:

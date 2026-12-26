@@ -442,6 +442,7 @@ def item_from_dict(entry: dict, colour: QColor) -> QGraphicsItem:
         item = ImageItem(pixmap, entry.get("scale", 1.0))
     elif kind == "group":
         group = QGraphicsItemGroup()
+        group.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsMovable | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
         for child_entry in entry["children"]:
             child = item_from_dict(child_entry, colour)
             child.setParentItem(group)

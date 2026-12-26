@@ -172,12 +172,15 @@ class CardsMixin:
         group = Card("Artwork and G-code")
         layout = group.body
         file_row = QHBoxLayout()
-        self.image_button = QPushButton("Open image…")
-        self.gcode_open_button = QPushButton("Open G-code…")
+        self.image_button = QPushButton("Image…")
+        self.gcode_open_button = QPushButton("G-code…")
+        self.editor_open_button = QPushButton("Editor")
         self.image_button.clicked.connect(self.select_image)
         self.gcode_open_button.clicked.connect(self.open_gcode)
+        self.editor_open_button.clicked.connect(self.show_editor)
         file_row.addWidget(self.image_button)
         file_row.addWidget(self.gcode_open_button)
+        file_row.addWidget(self.editor_open_button)
         layout.addLayout(file_row)
 
         self.selected_file_label = QLabel("No artwork selected")

@@ -24,6 +24,7 @@ from ...appearance import field_colours, install_pointer_cursor
 from ...depth_view import DepthView
 from ...widgets import BottomPanel, PopupField, PreviewView, RulerWidget
 
+from .editor_page import EditorPage
 from .projects_view import ProjectsView
 
 
@@ -63,6 +64,9 @@ class LayoutMixin:
         self.pages = QStackedWidget()
         self.pages.addWidget(self.projects_view)
         self.pages.addWidget(self.playground)
+        self.editor = EditorPage()
+        self.editor.send_to_playground.connect(self._send_to_playground)
+        self.pages.addWidget(self.editor)
         self.setCentralWidget(self.pages)
         self._settings = QSettings("EtchMac", "EtchMac macOS")
         self._auto_sleep = self._settings.value("autoSleep", False, type=bool)
@@ -322,6 +326,10 @@ class LayoutMixin:
         playground_action.setShortcut(QKeySequence("Ctrl+2"))
         playground_action.triggered.connect(self.show_playground)
         window_menu.addAction(playground_action)
+        editor_action = QAction("Editor", self)
+        editor_action.setShortcut(QKeySequence("Ctrl+3"))
+        editor_action.triggered.connect(self.show_editor)
+        window_menu.addAction(editor_action)
 
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction("Laser Safety", self.show_safety)

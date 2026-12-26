@@ -137,6 +137,14 @@ class ProjectsMixin:
     def show_playground(self) -> None:
         self.pages.setCurrentWidget(self.playground)
 
+    def show_editor(self) -> None:
+        self.pages.setCurrentWidget(self.editor)
+        self.editor.canvas.setFocus()
+
+    def _send_to_playground(self, filename: str) -> None:
+        self.load_image_file(Path(filename))
+        self.show_playground()
+
     def _new_playground(self) -> None:
         self._apply_project(PROJECT_ROOT, {})
         self.show_playground()

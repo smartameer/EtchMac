@@ -26,6 +26,7 @@ classifiers = [
 dependencies = [
     "Pillow>=10.4,<12",
     "PyQt6>=6.8,<7",
+    "pyobjc-framework-Cocoa>=10,<13; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]

@@ -17,13 +17,16 @@ class ArtworkMixin:
         )
         if not filename:
             return
+        self.load_image_file(Path(filename))
+
+    def load_image_file(self, path: Path) -> None:
         if self.image_path is not None:
             # The previous image's G-code would otherwise stay on the preview as a second layer.
             self.gcode_editor.clear()
-        self.image_path = Path(filename)
+        self.image_path = path
         self.crop_fraction = None
         self._exit_selection_mode()
-        pixmap = QPixmap(filename)
+        pixmap = QPixmap(str(path))
         self.artwork_pixmap = None if pixmap.isNull() else pixmap
         self.aspect_ratio = pixmap.width() / pixmap.height() if self.artwork_pixmap else None
         if self.aspect_lock.isChecked():

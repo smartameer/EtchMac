@@ -161,11 +161,13 @@ G0 X0 Y0
         event.accept()
 
 
-def run(demo_mode: bool = False) -> int:
+def run(demo_mode: bool = False, open_editor: bool = False) -> int:
     application = QApplication.instance() or QApplication(sys.argv)
     application.setApplicationName("EtchMac")
     application.setApplicationVersion(__version__)
     application.setOrganizationName("EtchMac MacOS Controller")
     window = LaserControllerWindow(demo_mode=demo_mode)
     window.show()
+    if open_editor:
+        window.show_editor()
     return application.exec()

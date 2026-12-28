@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PyQt6.QtWidgets import QDialog, QMessageBox
 from ... import __version__
+from ..features.projects import PROJECTS_LOCATION_KEY
 
 from .settings_dialog import SettingsDialog
 
@@ -9,7 +10,12 @@ from .settings_dialog import SettingsDialog
 class DialogsMixin:
     def show_settings(self) -> None:
         dialog = SettingsDialog(
-            self, self._auto_sleep, self._theme, self._solid_pixels, self._start_with_editor
+            self,
+            self._auto_sleep,
+            self._theme,
+            self._solid_pixels,
+            self._start_with_editor,
+            self._settings.value(PROJECTS_LOCATION_KEY, "", type=str),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
@@ -21,6 +27,7 @@ class DialogsMixin:
         self._settings.setValue("theme", self._theme)
         self._settings.setValue("solidPixels", self._solid_pixels)
         self._settings.setValue("startWithEditor", self._start_with_editor)
+        self._settings.setValue(PROJECTS_LOCATION_KEY, dialog.projects_location)
         self._apply_theme()
         self._refresh_depth_view()
 

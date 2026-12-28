@@ -10,6 +10,9 @@ from PIL import Image
 from .grbl import clean_gcode_line
 
 WORD_PATTERN = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))", re.IGNORECASE)
+PATH_ORDERS = {"serpentine", "unidirectional", "nearest"}
+
+Pixel = tuple[float, float, int]  # x mm, y mm, laser power
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +26,8 @@ class RasterSettings:
     maximum_points: int = 400_000
     air_assist: str | None = None  # None, "M8" (flood output) or "M7" (mist output)
     passes: int = 1
+    scan_direction: str = "horizontal"  # "horizontal", "vertical" or "both" (horizontal then vertical)
+    path_order: str = "serpentine"  # "serpentine", "unidirectional" or "nearest"
 
     def validate(self) -> None:
         if not 0 < self.width_mm <= 1_000 or not 0 < self.height_mm <= 1_000:
@@ -39,6 +44,10 @@ class RasterSettings:
             raise ValueError("Air assist must use M7 or M8.")
         if not 1 <= self.passes <= 50:
             raise ValueError("Passes must be between 1 and 50.")
+        if self.scan_direction not in {"horizontal", "vertical", "both"}:
+            raise ValueError("Scan direction must be horizontal, vertical or both.")
+        if self.path_order not in PATH_ORDERS:
+            raise ValueError("Path order must be serpentine, unidirectional or nearest.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,29 +111,146 @@ def _job_header(settings: RasterSettings) -> list[str]:
     return commands
 
 
+def _line_runs(
+    grayscale: Image.Image,
+    width_pixels: int,
+    height_pixels: int,
+    settings: RasterSettings,
+    vertical: bool,
+    line_index: int,
+) -> list[list[Pixel]]:
+    # Each scan line is a row (horizontal) or column (vertical). Runs are maximal lit spans, in increasing order.
+    length = height_pixels if vertical else width_pixels
+    runs: list[list[Pixel]] = []
+    run: list[Pixel] = []
+    for step in range(length):
+        column, row = (line_index, step) if vertical else (step, line_index)
+        power = _laser_power(grayscale.getpixel((column, row)), settings)
+        if power == 0:
+            if run:
+                runs.append(run)
+                run = []
+            continue
+        x_position = settings.width_mm * column / (width_pixels - 1)
+        y_position = settings.height_mm * (height_pixels - 1 - row) / (height_pixels - 1)
+        run.append((x_position, y_position, power))
+    if run:
+        runs.append(run)
+    return runs
+
+
+def _run_commands(run: list[Pixel]) -> list[str]:
+    x_position, y_position, _ = run[0]
+    commands = [f"G0 X{x_position:.3f} Y{y_position:.3f} S0"]
+    commands.extend(f"G1 X{x:.3f} Y{y:.3f} S{power}" for x, y, power in run)
+    return commands
+
+
+def _nearest_neighbour_runs(keyed_runs: list[tuple[int, list[Pixel]]], line_pitch: float) -> list[list[Pixel]]:
+    # Greedy nearest-neighbour ordering. Distance is Chebyshev (GRBL moves both axes at once).
+    # Lines are searched outward from the current line; a line k steps away is at least k * line_pitch.
+    lines: dict[int, list[int]] = {}
+    for index, (key, _) in enumerate(keyed_runs):
+        lines.setdefault(key, []).append(index)
+    if not lines:
+        return []
+    min_key, max_key = min(lines), max(lines)
+
+    ordered: list[list[Pixel]] = []
+    position: tuple[float, float] = (0.0, 0.0)
+    current_key = min_key
+    for _ in range(len(keyed_runs)):
+        best_distance = float("inf")
+        best: tuple[int, int, bool] | None = None  # (key, run index, reversed)
+        span = max(current_key - min_key, max_key - current_key)
+        for steps in range(span + 1):
+            if steps * line_pitch > best_distance:
+                break
+            for key in {current_key - steps, current_key + steps}:
+                for index in lines.get(key, ()):
+                    run = keyed_runs[index][1]
+                    for reverse, end in ((False, run[0]), (True, run[-1])):
+                        distance = max(abs(end[0] - position[0]), abs(end[1] - position[1]))
+                        if distance < best_distance:
+                            best_distance = distance
+                            best = (key, index, reverse)
+        assert best is not None
+        key, index, reverse = best
+        lines[key].remove(index)
+        if not lines[key]:
+            del lines[key]
+        run = keyed_runs[index][1]
+        ordered_run = list(reversed(run)) if reverse else run
+        ordered.append(ordered_run)
+        position = (ordered_run[-1][0], ordered_run[-1][1])
+        current_key = key
+    return ordered
+
+
+def _chebyshev(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]))
+
+
+def _two_opt_runs(
+    runs: list[list[Pixel]],
+    origin: tuple[float, float],
+    window: int = 50,
+    max_sweeps: int = 5,
+) -> list[list[Pixel]]:
+    # Reversing a block of runs swaps its entry and exit ends; only blocks up to `window` runs are tried.
+    def entry(run: list[Pixel]) -> tuple[float, float]:
+        return run[0][0], run[0][1]
+
+    def exit_point(run: list[Pixel]) -> tuple[float, float]:
+        return run[-1][0], run[-1][1]
+
+    count = len(runs)
+    for _ in range(max_sweeps):
+        improved = False
+        for start in range(count):
+            before = origin if start == 0 else exit_point(runs[start - 1])
+            for end in range(start, min(count, start + window)):
+                after = entry(runs[end + 1]) if end + 1 < count else None
+                removed = _chebyshev(before, entry(runs[start]))
+                added = _chebyshev(before, exit_point(runs[end]))
+                if after is not None:
+                    removed += _chebyshev(exit_point(runs[end]), after)
+                    added += _chebyshev(entry(runs[start]), after)
+                if added < removed - 1e-9:
+                    runs[start : end + 1] = [list(reversed(run)) for run in reversed(runs[start : end + 1])]
+                    improved = True
+                    break
+        if not improved:
+            break
+    return runs
+
+
 def image_to_gcode(image_source: str | Path | Image.Image, settings: RasterSettings) -> list[str]:
     settings.validate()
     grayscale, width_pixels, height_pixels = _load_grid(image_source, settings)
     commands = _job_header(settings)
 
-    for pass_row in range(height_pixels * settings.passes):
-        row = pass_row % height_pixels
-        columns: Iterable[int]
-        if row % 2 == 0:
-            columns = range(width_pixels)
-        else:
-            columns = range(width_pixels - 1, -1, -1)
-
-        y_position = settings.height_mm * (height_pixels - 1 - row) / (height_pixels - 1)
-        ordered_columns = list(columns)
-        first_column = ordered_columns[0]
-        first_x = settings.width_mm * first_column / (width_pixels - 1)
-        commands.append(f"G0 X{first_x:.3f} Y{y_position:.3f} S0")
-
-        for column in ordered_columns:
-            x_position = settings.width_mm * column / (width_pixels - 1)
-            power = _laser_power(grayscale.getpixel((column, row)), settings)
-            commands.append(f"G1 X{x_position:.3f} S{power}")
+    directions = {"horizontal": [False], "vertical": [True], "both": [False, True]}[settings.scan_direction]
+    for _ in range(settings.passes):
+        for vertical in directions:
+            line_total = width_pixels if vertical else height_pixels
+            line_pitch = settings.width_mm / (width_pixels - 1) if vertical else settings.height_mm / (height_pixels - 1)
+            lines = [
+                _line_runs(grayscale, width_pixels, height_pixels, settings, vertical, line_index)
+                for line_index in range(line_total)
+            ]
+            if settings.path_order == "nearest":
+                keyed_runs = [(line_index, run) for line_index, runs in enumerate(lines) for run in runs]
+                ordered = _two_opt_runs(_nearest_neighbour_runs(keyed_runs, line_pitch), (0.0, 0.0))
+            else:
+                ordered = []
+                for line_index, runs in enumerate(lines):
+                    # Serpentine walks odd lines backwards so the laser never returns across the job.
+                    if settings.path_order == "serpentine" and line_index % 2 == 1:
+                        runs = [list(reversed(run)) for run in reversed(runs)]
+                    ordered.extend(runs)
+            for run in ordered:
+                commands.extend(_run_commands(run))
 
     commands.append("M5")
     if settings.air_assist:
@@ -186,6 +312,45 @@ def _drop_collinear(loop: list[Corner]) -> list[Corner]:
     return points
 
 
+def _bounds(points: list[tuple[float, float]]) -> tuple[float, float, float, float]:
+    xs = [point[0] for point in points]
+    ys = [point[1] for point in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _cut_order(loops: list[list[tuple[float, float]]], origin: tuple[float, float]) -> list[list[tuple[float, float]]]:
+    # A loop nested inside another loop's bounding box is a hole or an inner island, so it is cut first.
+    bounds = [_bounds(loop) for loop in loops]
+    depths = []
+    for index, box in enumerate(bounds):
+        depth = 0
+        for other, outer in enumerate(bounds):
+            if other != index and outer != box and outer[0] <= box[0] and outer[1] <= box[1] and box[2] <= outer[2] and box[3] <= outer[3]:
+                depth += 1
+        depths.append(depth)
+
+    ordered: list[list[tuple[float, float]]] = []
+    position = origin
+    for depth in sorted(set(depths), reverse=True):
+        pending = [loops[index] for index, value in enumerate(depths) if value == depth]
+        while pending:
+            best: tuple[int, int] | None = None
+            best_distance = float("inf")
+            for loop_index, loop in enumerate(pending):
+                for point_index, point in enumerate(loop):
+                    distance = _chebyshev(point, position)
+                    if distance < best_distance:
+                        best_distance = distance
+                        best = (loop_index, point_index)
+            assert best is not None
+            loop_index, point_index = best
+            loop = pending.pop(loop_index)
+            loop = loop[point_index:] + loop[:point_index]
+            ordered.append(loop)
+            position = loop[0]
+    return ordered
+
+
 def outline_to_gcode(image_source: str | Path | Image.Image, settings: RasterSettings) -> list[str]:
     settings.validate()
     grayscale, width_pixels, height_pixels = _load_grid(image_source, settings)
@@ -203,15 +368,14 @@ def outline_to_gcode(image_source: str | Path | Image.Image, settings: RasterSet
     def to_mm(corner: Corner) -> tuple[float, float]:
         return corner[0] * x_scale, settings.height_mm - corner[1] * y_scale
 
+    loops = [[to_mm(corner) for corner in _drop_collinear(loop)] for loop in _boundary_loops(dark)]
+    loops = [loop for loop in loops if len(loop) >= 2]
+
     commands = _job_header(settings)
-    for loop in _boundary_loops(dark) * settings.passes:
-        points = _drop_collinear(loop)
-        if len(points) < 2:
-            continue
-        start_x, start_y = to_mm(points[0])
+    for loop in _cut_order(loops, (0.0, 0.0)) * settings.passes:
+        start_x, start_y = loop[0]
         commands.append(f"G0 X{start_x:.3f} Y{start_y:.3f} S0")
-        for corner in points[1:] + points[:1]:
-            x_position, y_position = to_mm(corner)
+        for x_position, y_position in loop[1:] + loop[:1]:
             commands.append(f"G1 X{x_position:.3f} Y{y_position:.3f} S{settings.maximum_power}")
 
     commands.append("M5")

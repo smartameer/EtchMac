@@ -36,6 +36,7 @@ from .editor_items import (
     item_from_dict,
     item_to_dict,
     iter_items,
+    recolour,
     rotate_items,
     scene_outline,
     top_level,
@@ -837,13 +838,17 @@ class EditorPage(QWidget):
             self.send_to_playground.emit(str(path))
 
     def _export_png(self, items: list[QGraphicsItem], path: Path) -> bool:
-        """Renders a black-on-white copy of the design at EXPORT_PX_PER_MM; the editor items are not touched."""
+        """Renders a transparent copy of the design at EXPORT_PX_PER_MM; the editor items are not touched."""
         clone = QGraphicsScene()
+        copies: list[QGraphicsItem] = []
         for entry in self._entries(items):
             try:
-                clone.addItem(item_from_dict(entry, QColor("black")))
+                copies.append(item_from_dict(entry, QColor("black")))
             except (KeyError, TypeError, ValueError, IndexError):
                 continue
+        recolour(copies, QColor("black"))
+        for copy in copies:
+            clone.addItem(copy)
         bounds = clone.itemsBoundingRect()
         if bounds.isEmpty():
             return False
@@ -852,9 +857,9 @@ class EditorPage(QWidget):
         image = QImage(
             max(1, round(bounds.width() * px_per_mm)),
             max(1, round(bounds.height() * px_per_mm)),
-            QImage.Format.Format_RGB32,
+            QImage.Format.Format_ARGB32_Premultiplied,
         )
-        image.fill(Qt.GlobalColor.white)
+        image.fill(Qt.GlobalColor.transparent)
         painter = QPainter(image)
         clone.render(painter, QRectF(image.rect()), bounds)
         painter.end()

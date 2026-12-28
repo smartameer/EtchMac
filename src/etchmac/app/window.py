@@ -117,6 +117,7 @@ class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, M
         has_gcode = bool(self.gcode_editor.toPlainText().strip())
         self.save_project_action.setEnabled(in_playground and has_gcode and not busy)
         self.save_gcode_action.setEnabled(in_playground and has_gcode and not busy)
+        self.export_project_action.setEnabled(in_playground and has_gcode and not busy)
         in_list = self.project_folder is not None and self.project_folder.is_dir()
         self.save_project_as_action.setEnabled(in_playground and in_list and not busy)
         self.test_button.setEnabled(self.connected and not busy and self.test_enable.isChecked())

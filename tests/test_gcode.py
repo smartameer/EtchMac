@@ -1,7 +1,7 @@
 import pytest
 from PIL import Image
 
-from etchmac.gcode import RasterSettings, image_to_gcode, parse_motion_segments
+from etchmac.gcode import RasterSettings, image_to_gcode, outline_to_gcode, parse_motion_segments
 
 
 def test_parses_absolute_and_relative_motion() -> None:
@@ -43,6 +43,7 @@ def test_generates_bounded_serpentine_raster() -> None:
         threshold=200,
         maximum_power=1_000,
         feed_rate=800,
+        scan_direction="horizontal",
     )
 
     commands = image_to_gcode(image, settings)
@@ -56,9 +57,59 @@ def test_generates_bounded_serpentine_raster() -> None:
         "M4 S0",
     ]
     assert "G0 X0.000 Y2.000 S0" in commands
+    assert "G1 X0.000 Y2.000 S1000" in commands
     assert "G0 X2.000 Y0.000 S0" in commands
-    assert "G1 X0.000 S1000" in commands
+    assert "G1 X0.000 Y0.000 S360" in commands
     assert commands[-3:] == ["M5", "G0 X0 Y0", "; End of job"]
+
+
+def _rapid_travel(commands: list[str]) -> float:
+    position = (0.0, 0.0)
+    travel = 0.0
+    for line in commands:
+        if not line.startswith("G0 X"):
+            continue
+        words = {word[0]: float(word[1:]) for word in line.split()[1:] if word[0] in "XY"}
+        target = (words["X"], words["Y"])
+        travel += max(abs(target[0] - position[0]), abs(target[1] - position[1]))
+        position = target
+    return travel
+
+
+def test_path_orders_burn_the_same_pixels_with_less_or_equal_travel() -> None:
+    image = Image.new("L", (12, 12), 255)
+    for x in range(1, 11, 3):
+        for y in range(12):
+            image.putpixel((x, y), 0)
+    base = dict(width_mm=12, height_mm=12, pixels_per_mm=1, scan_direction="horizontal")
+
+    results = {
+        order: image_to_gcode(image, RasterSettings(**base, path_order=order))
+        for order in ("serpentine", "unidirectional", "nearest")
+    }
+
+    burns = {order: sorted(line for line in commands if line.startswith("G1")) for order, commands in results.items()}
+    assert burns["serpentine"] == burns["unidirectional"] == burns["nearest"]
+    assert _rapid_travel(results["nearest"]) <= _rapid_travel(results["serpentine"])
+
+
+def test_rejects_unknown_path_order() -> None:
+    with pytest.raises(ValueError, match="Path order"):
+        image_to_gcode(Image.new("L", (4, 4), 0), RasterSettings(width_mm=4, height_mm=4, path_order="spiral"))
+
+
+def test_cut_mode_cuts_the_hole_before_the_outer_contour() -> None:
+    image = Image.new("L", (12, 12), 0)
+    for x in range(4, 8):
+        for y in range(4, 8):
+            image.putpixel((x, y), 255)
+
+    commands = outline_to_gcode(image, RasterSettings(width_mm=12, height_mm=12, pixels_per_mm=1, threshold=128))
+
+    first_move = next(line for line in commands if line.startswith("G0 X"))
+    words = {word[0]: float(word[1:]) for word in first_move.split()[1:] if word[0] in "XY"}
+    assert 4 <= words["X"] <= 8
+    assert 4 <= words["Y"] <= 8
 
 
 def test_rejects_excessive_raster_size() -> None:

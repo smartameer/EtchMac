@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..features.projects import PROJECT_FILE, PROJECT_ROOT, format_saved_at
+from ..features.projects import PROJECT_FILE, format_saved_at, project_root
 from ...appearance import field_colours
 from ...widgets import _card_colours
 from .project_card import ProjectCard
@@ -109,7 +109,8 @@ class ProjectsView(QWidget):
         self.reload()
 
     def _load_projects(self) -> None:
-        folders = PROJECT_ROOT.iterdir() if PROJECT_ROOT.is_dir() else []
+        root = project_root()
+        folders = root.iterdir() if root.is_dir() else []
         projects: list[tuple[str, Path, dict]] = []
         for folder in folders:
             try:

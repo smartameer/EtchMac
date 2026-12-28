@@ -82,21 +82,10 @@ class PreviewMixin:
     def _draw_grid(self, minimum_x: float, maximum_x: float, minimum_y: float, maximum_y: float) -> None:
         span = max(maximum_x - minimum_x, maximum_y - minimum_y, 10)
         step = 1 if span <= 25 else 5 if span <= 100 else 10
-        grid_color = self.palette().color(QPalette.ColorRole.WindowText)
-        grid_color.setAlpha(70)
-        grid_pen = QPen(grid_color, 0)
         start_x = math.floor(minimum_x / step) * step
         end_x = math.ceil(maximum_x / step) * step
         start_y = math.floor(minimum_y / step) * step
         end_y = math.ceil(maximum_y / step) * step
-        x_value = start_x
-        while x_value <= end_x:
-            self.preview_scene.addLine(x_value, -start_y, x_value, -end_y, grid_pen)
-            x_value += step
-        y_value = start_y
-        while y_value <= end_y:
-            self.preview_scene.addLine(start_x, -y_value, end_x, -y_value, grid_pen)
-            y_value += step
         origin_pen = QPen(self.palette().color(QPalette.ColorRole.Highlight), 0)
         self.preview_scene.addLine(start_x, 0, end_x, 0, origin_pen)
         self.preview_scene.addLine(0, -start_y, 0, -end_y, origin_pen)

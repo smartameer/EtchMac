@@ -133,6 +133,7 @@ class CardsMixin:
         ):
             field.valueChanged.connect(self._refresh_depth_view)
         self.passes_input.valueChanged.connect(self._on_passes_changed)
+        self.path_order.currentIndexChanged.connect(self._on_passes_changed)
 
         air_row = QHBoxLayout()
         self.air_toggle = QCheckBox("Air assist")
@@ -194,6 +195,21 @@ class CardsMixin:
         self.operation_mode.setToolTip("Etch engraves the artwork. Cut mode is not designed yet.")
         mode_row.addWidget(self.operation_mode, 1)
         self.operation_mode.currentIndexChanged.connect(self._refresh_depth_view)
+
+        mode_row.addWidget(QLabel("Path"))
+        self.path_order = PopupField()
+        self.path_order.addItem("Serpentine", "serpentine")
+        self.path_order.addItem("Unidirectional", "unidirectional")
+        self.path_order.addItem("Nearest run", "nearest")
+        self.path_order.setToolTip(
+            "Order of raster lines. Serpentine: alternate direction each line.\n"
+            "Unidirectional: every line left to right, with a rapid return (no backlash).\n"
+            "Nearest run: greedy nearest-neighbour order, least rapid travel. Etch only."
+        )
+        mode_row.addWidget(self.path_order, 1)
+        self.operation_mode.currentIndexChanged.connect(
+            lambda _index: self.path_order.setEnabled(self.operation_mode.currentData() == "etch")
+        )
         layout.addLayout(mode_row)
 
         settings = QGridLayout()

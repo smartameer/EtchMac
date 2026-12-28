@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from datetime import datetime
 from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
@@ -17,6 +19,7 @@ class GcodeMixin:
             feed_rate=self.feed_rate.value(),
             air_assist=self._air_command() if self.air_toggle.isChecked() else None,
             passes=self.passes_input.value(),
+            path_order=self.path_order.currentData(),
         )
 
     def generate_gcode(self) -> None:
@@ -60,12 +63,29 @@ class GcodeMixin:
         self.render_preview()
 
     def save_gcode(self) -> None:
-        if not self.gcode_editor.toPlainText().strip():
+        gcode = self.gcode_editor.toPlainText()
+        if not gcode.strip():
             return
-        filename, _ = QFileDialog.getSaveFileName(self, "Save G-code", "job.gcode", "G-code (*.gcode);;Text (*.txt)")
+        base = re.sub(r" - \d+$", "", self.project_name or (self.image_path.stem if self.image_path else "job"))
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Save G-code", f"{base}.nc", "G-code (*.nc *.gcode *.tap);;Text (*.txt)"
+        )
         if not filename:
             return
         try:
-            Path(filename).write_text(self.gcode_editor.toPlainText(), encoding="utf-8")
+            Path(filename).write_text(self._gcode_header(base) + gcode, encoding="utf-8")
         except OSError as error:
             QMessageBox.critical(self, "Save failed", str(error))
+
+    def _gcode_header(self, name: str) -> str:
+        width, height = self.width_input.value(), self.height_input.value()
+        lines = [
+            "; EtchMac job",
+            f"; Name: {name}",
+            f"; Generated: {datetime.now().isoformat(timespec='seconds')}",
+            f"; Mode: {self.operation_mode.currentText()}",
+            f"; Size: {width:g} x {height:g} mm",
+            f"; Power: S{self.power_slider.value()}, Feed: {self.feed_rate.value()} mm/min, Passes: {self.passes_input.value()}",
+            f"; Path order: {self.path_order.currentText()}",
+        ]
+        return "\n".join(lines) + "\n"

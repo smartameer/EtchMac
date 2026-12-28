@@ -3,13 +3,22 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import zipfile
 from datetime import datetime
 from pathlib import Path
+from PyQt6.QtCore import QSettings
 from PyQt6.QtGui import QPixmap
-from PyQt6.QtWidgets import QComboBox, QDialog, QInputDialog, QMessageBox
+from PyQt6.QtWidgets import QComboBox, QDialog, QFileDialog, QInputDialog, QMessageBox
 
 
-PROJECT_ROOT = Path.home() / "Library" / "Application Support" / "EtchMac" / "Projects"
+DEFAULT_PROJECT_ROOT = Path.home() / "Library" / "Application Support" / "EtchMac" / "Projects"
+
+PROJECTS_LOCATION_KEY = "projectsLocation"
+
+
+def project_root() -> Path:
+    custom = QSettings("EtchMac", "EtchMac macOS").value(PROJECTS_LOCATION_KEY, "", type=str)
+    return Path(custom).expanduser() if custom else DEFAULT_PROJECT_ROOT
 
 
 PROJECT_FILE = "project.json"
@@ -44,7 +53,7 @@ class ProjectsMixin:
         folder_name = re.sub(r"[^\w\- ]+", "_", name).strip()
         if not folder_name:
             return
-        folder = PROJECT_ROOT / folder_name
+        folder = project_root() / folder_name
         if folder.exists() and QMessageBox.question(
             self, "Save Project", f"Replace the existing project '{name}'?"
         ) != QMessageBox.StandardButton.Yes:
@@ -66,8 +75,9 @@ class ProjectsMixin:
     def _next_copy_name(base: str) -> str:
         pattern = re.compile(rf"^{re.escape(base)} - (\d+)$")
         indexes: list[int] = []
-        if PROJECT_ROOT.is_dir():
-            for folder in PROJECT_ROOT.iterdir():
+        root = project_root()
+        if root.is_dir():
+            for folder in root.iterdir():
                 try:
                     existing = json.loads((folder / PROJECT_FILE).read_text(encoding="utf-8")).get("name", "")
                 except (OSError, ValueError, AttributeError):
@@ -77,8 +87,62 @@ class ProjectsMixin:
                     indexes.append(int(match.group(1)))
         return f"{base} - {max(indexes, default=0) + 1}"
 
-    def _write_project(self, folder: Path, name: str) -> None:
-        gcode = self.gcode_editor.toPlainText()
+    def export_project(self) -> None:
+        if not self.gcode_editor.toPlainText().strip():
+            return
+        base = re.sub(r" - \d+$", "", self.project_name or (self.image_path.stem if self.image_path else "Project"))
+        filename, _ = QFileDialog.getSaveFileName(self, "Export Project", f"{base}.zip", "Zip archive (*.zip)")
+        if not filename:
+            return
+        if not filename.lower().endswith(".zip"):
+            filename += ".zip"
+        project, artwork_bytes = self._build_project(base)
+        try:
+            with zipfile.ZipFile(filename, "w", zipfile.ZIP_DEFLATED) as archive:
+                if artwork_bytes is not None:
+                    archive.writestr(project["artwork"], artwork_bytes)
+                archive.writestr(PROJECT_FILE, json.dumps(project, indent=2))
+        except OSError as error:
+            QMessageBox.critical(self, "Export failed", str(error))
+            return
+        self._log("INFO", f"Exported project {base}", "#8fc7ff")
+
+    def import_project(self) -> None:
+        if self.streamer.is_active:
+            QMessageBox.information(self, "Import Project", "Finish or abort the active job first.")
+            return
+        filename, _ = QFileDialog.getOpenFileName(self, "Import Project", "", "Zip archive (*.zip)")
+        if not filename:
+            return
+        try:
+            with zipfile.ZipFile(filename) as archive:
+                project = json.loads(archive.read(PROJECT_FILE).decode("utf-8"))
+                artwork = project.get("artwork")
+                if artwork and Path(artwork).name != artwork:
+                    raise ValueError("invalid artwork name")
+                artwork_bytes = archive.read(artwork) if artwork else None
+        except (OSError, KeyError, ValueError, AttributeError, zipfile.BadZipFile) as error:
+            QMessageBox.critical(self, "Import failed", f"This is not a valid EtchMac project zip.\n\n{error}")
+            return
+        name = str(project.get("name") or Path(filename).stem)
+        folder_name = re.sub(r"[^\w\- ]+", "_", name).strip() or "Imported"
+        folder = project_root() / folder_name
+        copy_number = 2
+        while folder.exists():
+            folder = project_root() / f"{folder_name} {copy_number}"
+            copy_number += 1
+        try:
+            folder.mkdir(parents=True)
+            if artwork_bytes is not None:
+                (folder / artwork).write_bytes(artwork_bytes)
+            (folder / PROJECT_FILE).write_text(json.dumps(project, indent=2), encoding="utf-8")
+        except OSError as error:
+            QMessageBox.critical(self, "Import failed", str(error))
+            return
+        self._log("INFO", f"Imported project {name}", "#8fc7ff")
+        self._open_project_folder(folder)
+
+    def _build_project(self, name: str) -> tuple[dict, bytes | None]:
         artwork_bytes = self.image_path.read_bytes() if self.image_path and self.image_path.exists() else None
         artwork_name = f"artwork{self.image_path.suffix.lower()}" if artwork_bytes is not None else None
         project = {
@@ -96,17 +160,22 @@ class ProjectsMixin:
             "power": self.power_slider.value(),
             "feed": self.feed_rate.value(),
             "passes": self.passes_input.value(),
+            "path_order": self.path_order.currentData(),
             "air_assist": self.air_toggle.isChecked(),
             "air_output": self.air_output.currentData(),
-            "gcode": gcode,
+            "gcode": self.gcode_editor.toPlainText(),
         }
+        return project, artwork_bytes
+
+    def _write_project(self, folder: Path, name: str) -> None:
+        project, artwork_bytes = self._build_project(name)
         try:
             # The old folder is replaced so no stale artwork is left behind.
             if folder.exists():
                 shutil.rmtree(folder)
             folder.mkdir(parents=True)
             if artwork_bytes is not None:
-                (folder / artwork_name).write_bytes(artwork_bytes)
+                (folder / project["artwork"]).write_bytes(artwork_bytes)
             (folder / PROJECT_FILE).write_text(json.dumps(project, indent=2), encoding="utf-8")
         except OSError as error:
             QMessageBox.critical(self, "Save failed", str(error))
@@ -146,7 +215,7 @@ class ProjectsMixin:
         self.show_playground()
 
     def _new_playground(self) -> None:
-        self._apply_project(PROJECT_ROOT, {})
+        self._apply_project(project_root(), {})
         if self._start_with_editor:
             self.show_editor()
         else:
@@ -190,6 +259,7 @@ class ProjectsMixin:
         self.power_slider.setValue(int(project.get("power", 500)))
         self.feed_rate.setValue(int(project.get("feed", 1_000)))
         self.passes_input.setValue(int(project.get("passes", 1)))
+        self._set_choice(self.path_order, project.get("path_order", "serpentine"))
         self.air_toggle.blockSignals(True)
         self.air_output.blockSignals(True)
         self.air_toggle.setChecked(bool(project.get("air_assist", False)))

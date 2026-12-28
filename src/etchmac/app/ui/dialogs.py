@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from PyQt6.QtWidgets import QDialog, QMessageBox
+
 from ... import __version__
 from ..features.projects import PROJECTS_LOCATION_KEY
-
 from .settings_dialog import SettingsDialog
 
 

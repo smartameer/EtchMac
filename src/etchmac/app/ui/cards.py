@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
     QSlider,
     QVBoxLayout,
 )
+
 from ...widgets import Card, FloatStepperBox, IntStepperBox, JoystickPad, PopupField
 
 
@@ -232,7 +233,9 @@ class CardsMixin:
         self.aspect_lock.setIconSize(QSize(16, 16))
         self.aspect_lock.setCheckable(True)
         self.aspect_lock.setChecked(True)
-        self.aspect_lock.setToolTip("Aspect ratio locked: changing width or height keeps the image proportions.\nClick to unlock.")
+        self.aspect_lock.setToolTip(
+            "Aspect ratio locked: changing width or height keeps the image proportions.\nClick to unlock."
+        )
         self.aspect_lock.toggled.connect(self._on_aspect_lock_toggled)
         settings.addWidget(self.aspect_lock, 0, 0, 2, 1, Qt.AlignmentFlag.AlignVCenter)
         settings.addWidget(QLabel("W"), 0, 1)

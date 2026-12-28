@@ -92,7 +92,9 @@ def is_dark_theme() -> bool:
         return is_dark(QApplication.palette())
     app = AppKit.NSApplication.sharedApplication()
     appearance = app.effectiveAppearance()
-    match = appearance.bestMatchFromAppearancesWithNames_([AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua])
+    match = appearance.bestMatchFromAppearancesWithNames_(
+        [AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua]
+    )
     return match == AppKit.NSAppearanceNameDarkAqua
 
 

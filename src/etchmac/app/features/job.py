@@ -3,6 +3,7 @@ from __future__ import annotations
 from PyQt6.QtCore import QRectF
 from PyQt6.QtGui import QColor, QPen
 from PyQt6.QtWidgets import QGraphicsRectItem, QMessageBox
+
 from ...gcode import parse_motion_segments
 from ...grbl import StreamState
 

@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import html
 import re
+
 from PyQt6.QtCore import QIODeviceBase, Qt, QTimer
 from PyQt6.QtGui import QColor
 from PyQt6.QtSerialPort import QSerialPort, QSerialPortInfo
 from PyQt6.QtWidgets import QMessageBox
+
 from ...grbl import GrblStatus, StreamState, describe_alarm, parse_status_report
 
 
@@ -19,7 +21,9 @@ class ConnectionMixin:
             path = port.systemLocation()
             description = port.description() or "Serial device"
             # Only outgoing /dev/cu.* ports; tty.* and Bluetooth ports break opening on macOS.
-            if not path.startswith("/dev/cu.") or any(k in (path + description).lower() for k in ("bluetooth", "debug-console")):
+            if not path.startswith("/dev/cu.") or any(
+                k in (path + description).lower() for k in ("bluetooth", "debug-console")
+            ):
                 continue
             self.port_combo.addItem(f"{port.portName()} — {description}", path)
         if current is not None:
@@ -263,5 +267,7 @@ class ConnectionMixin:
 
     def _set_connected(self, connected: bool) -> None:
         self.connect_button.setIcon(self._symbol_icon("unlink" if connected else "link", QColor(Qt.GlobalColor.white)))
-        self.connect_button.setToolTip("Disconnect from the controller" if connected else "Connect to the selected port at 115200 baud")
+        self.connect_button.setToolTip(
+            "Disconnect from the controller" if connected else "Connect to the selected port at 115200 baud"
+        )
         self._update_controls()

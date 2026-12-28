@@ -4,8 +4,8 @@ from PyQt6.QtCore import QSettings, Qt
 from PyQt6.QtGui import QAction, QColor, QGuiApplication, QKeySequence, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QAbstractButton,
-    QApplication,
     QAbstractSpinBox,
+    QApplication,
     QComboBox,
     QGraphicsScene,
     QGraphicsView,
@@ -21,10 +21,10 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
 from ...appearance import field_colours, install_pointer_cursor
 from ...depth_view import DepthView
 from ...widgets import BottomPanel, PopupField, PreviewView, RulerWidget
-
 from .editor_page import EditorPage
 from .projects_view import ProjectsView
 
@@ -389,9 +389,7 @@ class LayoutMixin:
             label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
         self.position_label.setFont(self._mono_font())
         coordinate_palette = self.position_label.palette()
-        coordinate_palette.setColor(
-            QPalette.ColorRole.WindowText, self._system_tint("green", self.palette())
-        )
+        coordinate_palette.setColor(QPalette.ColorRole.WindowText, self._system_tint("green", self.palette()))
         self.position_label.setPalette(coordinate_palette)
 
         for button, tint in (
@@ -427,9 +425,7 @@ class LayoutMixin:
     def _apply_field_style(self) -> None:
         """Rounded text and number fields, styled per widget so buttons keep the native shape."""
         background, border = field_colours(self.palette())
-        field = (
-            f"background: {background}; border: 1px solid {border}; border-radius: 7px; padding: 4px 8px 4px 10px;"
-        )
+        field = f"background: {background}; border: 1px solid {border}; border-radius: 7px; padding: 4px 8px 4px 10px;"
         for edit in self.findChildren(QLineEdit):
             if not isinstance(edit.parent(), QAbstractSpinBox):
                 edit.setStyleSheet(f"QLineEdit {{ {field} }} QLineEdit:hover {{ border-color: #8e8e93; }}")

@@ -3,28 +3,43 @@ from __future__ import annotations
 import html
 import sys
 from pathlib import Path
+
 from PyQt6.QtCore import QRectF, QTimer
 from PyQt6.QtGui import QCloseEvent, QColor, QPixmap
 from PyQt6.QtSerialPort import QSerialPort
 from PyQt6.QtWidgets import QApplication, QGraphicsEllipseItem, QMainWindow, QMessageBox
+
 from .. import __version__
 from ..grbl import GCodeStreamer, GrblLineBuffer, GrblStatus, StreamState
-
 from .features.artwork import ArtworkMixin
-from .ui.cards import CardsMixin
 from .features.connection import ConnectionMixin
-from .ui.dialogs import DialogsMixin
 from .features.depth_preview import DepthPreviewMixin
 from .features.gcode_actions import GcodeMixin
 from .features.job import JobMixin
-from .ui.layout import LayoutMixin
 from .features.machine import MachineMixin
 from .features.preview import PreviewMixin
 from .features.projects import ProjectsMixin
+from .ui.cards import CardsMixin
+from .ui.dialogs import DialogsMixin
+from .ui.layout import LayoutMixin
 from .ui.theme import ThemeMixin
 
 
-class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, MachineMixin, ConnectionMixin, ArtworkMixin, GcodeMixin, DepthPreviewMixin, PreviewMixin, JobMixin, ProjectsMixin, QMainWindow):
+class LaserControllerWindow(
+    LayoutMixin,
+    CardsMixin,
+    ThemeMixin,
+    DialogsMixin,
+    MachineMixin,
+    ConnectionMixin,
+    ArtworkMixin,
+    GcodeMixin,
+    DepthPreviewMixin,
+    PreviewMixin,
+    JobMixin,
+    ProjectsMixin,
+    QMainWindow,
+):
     def __init__(self, demo_mode: bool = False) -> None:
         super().__init__()
         self.demo_mode = demo_mode
@@ -93,7 +108,9 @@ class LaserControllerWindow(LayoutMixin, CardsMixin, ThemeMixin, DialogsMixin, M
         self.start_button.setEnabled(
             self.connected and not busy and not self._frame_queue and bool(self.gcode_editor.toPlainText().strip())
         )
-        self.frame_button.setEnabled(self.connected and not busy and not self._frame_queue and bool(self.gcode_editor.toPlainText().strip()))
+        self.frame_button.setEnabled(
+            self.connected and not busy and not self._frame_queue and bool(self.gcode_editor.toPlainText().strip())
+        )
         self.pause_button.setEnabled(busy)
         self.abort_button.setEnabled(busy)
         self.emergency_button.setEnabled(self.connected)

@@ -108,7 +108,15 @@ class ShapeItem(QGraphicsItem):
         return self._rect.adjusted(-margin, -margin, margin, margin)
 
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
-        painter.setPen(QPen(_ink(self._colour), self.line_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.MiterJoin))
+        painter.setPen(
+            QPen(
+                _ink(self._colour),
+                self.line_width,
+                Qt.PenStyle.SolidLine,
+                Qt.PenCapStyle.FlatCap,
+                Qt.PenJoinStyle.MiterJoin,
+            )
+        )
         painter.setBrush(QBrush(_ink(self._colour)) if self.filled else QBrush(Qt.BrushStyle.NoBrush))
         radius = self._radius()
         if self.oval:

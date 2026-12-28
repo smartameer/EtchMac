@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 from pathlib import Path
+
 from PyQt6.QtCore import QEvent, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
@@ -16,9 +17,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..features.projects import PROJECT_FILE, format_saved_at, project_root
 from ...appearance import field_colours
 from ...widgets import _card_colours
+from ..features.projects import PROJECT_FILE, format_saved_at, project_root
 from .project_card import ProjectCard
 
 
@@ -96,9 +97,10 @@ class ProjectsView(QWidget):
 
     def _delete(self, folder: Path) -> None:
         card = next(c for c in self._cards if c.folder == folder)
-        if QMessageBox.question(
-            self, "Delete Project", f"Delete '{card.header.text()}'? This cannot be undone."
-        ) != QMessageBox.StandardButton.Yes:
+        if (
+            QMessageBox.question(self, "Delete Project", f"Delete '{card.header.text()}'? This cannot be undone.")
+            != QMessageBox.StandardButton.Yes
+        ):
             return
         try:
             shutil.rmtree(folder)

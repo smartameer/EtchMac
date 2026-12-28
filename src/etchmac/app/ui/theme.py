@@ -38,7 +38,9 @@ class ThemeMixin:
         self.resize_button.setIcon(self._symbol_icon("resize", text_colour))
         self.emergency_button.setIcon(self._symbol_icon("stop", self._system_tint("red", self.palette())))
         self.unlock_button.setIcon(self._lock_icon(True, text_colour))
-        self.aspect_lock.setIcon(self._lock_icon(self.aspect_lock.isChecked(), self._icon_colour(accent=self.aspect_lock.isChecked())))
+        self.aspect_lock.setIcon(
+            self._lock_icon(self.aspect_lock.isChecked(), self._icon_colour(accent=self.aspect_lock.isChecked()))
+        )
 
     @staticmethod
     def _system_tint(name: str, palette: QPalette) -> QColor:

@@ -3,8 +3,10 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from pathlib import Path
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
+
 from ...gcode import RasterSettings, image_to_gcode, outline_to_gcode
 
 

@@ -117,7 +117,9 @@ class DepthView(QWidget):
         )
         painter.drawText(12, 40, f"Height exaggerated {exaggeration:.0f}x (display only)")
 
-    def _faces(self, depth: DepthMap, exaggeration: float, base: QColor) -> list[tuple[float, list[tuple[float, float]], QColor]]:
+    def _faces(
+        self, depth: DepthMap, exaggeration: float, base: QColor
+    ) -> list[tuple[float, list[tuple[float, float]], QColor]]:
         shades = _wall_shades(base)
         rows = depth.rows
         cell_width = depth.width_mm / len(rows[0])
@@ -134,13 +136,25 @@ class DepthView(QWidget):
                 z = -value * exaggeration
                 quads = [([(left, top, z), (right, top, z), (right, bottom, z), (left, bottom, z)], base)]
                 if self._neighbour(rows, row_index, column_index - 1) < value:
-                    quads.append(([(left, top, z), (left, bottom, z), (left, bottom, 0.0), (left, top, 0.0)], shades["left"]))
+                    quads.append(
+                        ([(left, top, z), (left, bottom, z), (left, bottom, 0.0), (left, top, 0.0)], shades["left"])
+                    )
                 if self._neighbour(rows, row_index, column_index + 1) < value:
-                    quads.append(([(right, top, z), (right, bottom, z), (right, bottom, 0.0), (right, top, 0.0)], shades["right"]))
+                    quads.append(
+                        (
+                            [(right, top, z), (right, bottom, z), (right, bottom, 0.0), (right, top, 0.0)],
+                            shades["right"],
+                        )
+                    )
                 if self._neighbour(rows, row_index - 1, column_index) < value:
                     quads.append(([(left, top, z), (right, top, z), (right, top, 0.0), (left, top, 0.0)], shades["up"]))
                 if self._neighbour(rows, row_index + 1, column_index) < value:
-                    quads.append(([(left, bottom, z), (right, bottom, z), (right, bottom, 0.0), (left, bottom, 0.0)], shades["down"]))
+                    quads.append(
+                        (
+                            [(left, bottom, z), (right, bottom, z), (right, bottom, 0.0), (left, bottom, 0.0)],
+                            shades["down"],
+                        )
+                    )
                 for quad, shade in quads:
                     projected = [self._project(*corner) for corner in quad]
                     away = sum(point[2] for point in projected) / 4

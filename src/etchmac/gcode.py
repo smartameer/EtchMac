@@ -65,9 +65,7 @@ def _laser_power(intensity: int, settings: RasterSettings) -> int:
     return max(1, round(settings.maximum_power * ratio))
 
 
-def _load_grid(
-    image_source: str | Path | Image.Image, settings: RasterSettings
-) -> tuple[Image.Image, int, int]:
+def _load_grid(image_source: str | Path | Image.Image, settings: RasterSettings) -> tuple[Image.Image, int, int]:
     width_pixels = max(2, round(settings.width_mm * settings.pixels_per_mm))
     height_pixels = max(2, round(settings.height_mm * settings.pixels_per_mm))
     point_count = width_pixels * height_pixels
@@ -80,9 +78,13 @@ def _load_grid(
     should_close = not isinstance(image_source, Image.Image)
     source = Image.open(image_source) if should_close else image_source
     try:
-        grayscale = _flatten_on_white(source).convert("L").resize(
-            (width_pixels, height_pixels),
-            Image.Resampling.LANCZOS,
+        grayscale = (
+            _flatten_on_white(source)
+            .convert("L")
+            .resize(
+                (width_pixels, height_pixels),
+                Image.Resampling.LANCZOS,
+            )
         )
     finally:
         if should_close:
@@ -234,7 +236,9 @@ def image_to_gcode(image_source: str | Path | Image.Image, settings: RasterSetti
     for _ in range(settings.passes):
         for vertical in directions:
             line_total = width_pixels if vertical else height_pixels
-            line_pitch = settings.width_mm / (width_pixels - 1) if vertical else settings.height_mm / (height_pixels - 1)
+            line_pitch = (
+                settings.width_mm / (width_pixels - 1) if vertical else settings.height_mm / (height_pixels - 1)
+            )
             lines = [
                 _line_runs(grayscale, width_pixels, height_pixels, settings, vertical, line_index)
                 for line_index in range(line_total)
@@ -325,7 +329,14 @@ def _cut_order(loops: list[list[tuple[float, float]]], origin: tuple[float, floa
     for index, box in enumerate(bounds):
         depth = 0
         for other, outer in enumerate(bounds):
-            if other != index and outer != box and outer[0] <= box[0] and outer[1] <= box[1] and box[2] <= outer[2] and box[3] <= outer[3]:
+            if (
+                other != index
+                and outer != box
+                and outer[0] <= box[0]
+                and outer[1] <= box[1]
+                and box[2] <= outer[2]
+                and box[3] <= outer[3]
+            ):
                 depth += 1
         depths.append(depth)
 
@@ -355,12 +366,7 @@ def outline_to_gcode(image_source: str | Path | Image.Image, settings: RasterSet
     settings.validate()
     grayscale, width_pixels, height_pixels = _load_grid(image_source, settings)
     pixels = grayscale.load()
-    dark = {
-        (x, y)
-        for y in range(height_pixels)
-        for x in range(width_pixels)
-        if pixels[x, y] < settings.threshold
-    }
+    dark = {(x, y) for y in range(height_pixels) for x in range(width_pixels) if pixels[x, y] < settings.threshold}
 
     x_scale = settings.width_mm / width_pixels
     y_scale = settings.height_mm / height_pixels

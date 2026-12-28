@@ -26,7 +26,13 @@ from ...widgets import IntStepperBox, PopupField
 from .sf_symbols import set_ghost_button, sf_icon, symbol_colour, system_accent_colour, window_bar_colour
 
 TOOL_LABELS = {"select": "Select", "rectangle": "Rectangle", "circle": "Circle", "line": "Line", "text": "Text"}
-TOOL_SYMBOLS = {"select": "cursorarrow", "rectangle": "rectangle", "circle": "circle", "line": "line.diagonal", "text": "character.textbox"}
+TOOL_SYMBOLS = {
+    "select": "cursorarrow",
+    "rectangle": "rectangle",
+    "circle": "circle",
+    "line": "line.diagonal",
+    "text": "character.textbox",
+}
 SHAPE_BUTTON_SYMBOL = "square.on.circle"
 SHAPE_TOOLS = ("rectangle", "circle", "line")
 TOOL_ICON_SIZE = 18
@@ -353,7 +359,13 @@ class EditorToolbar(QWidget):
         self._bold_button = self._make_format_button("bold", "Bold", self.bold_toggled)
         self._italic_button = self._make_format_button("italic", "Italic", self.italic_toggled)
         self._underline_button = self._make_format_button("underline", "Underline", self.underline_toggled)
-        for widget in (self._font_combo, self._size_spin, self._bold_button, self._italic_button, self._underline_button):
+        for widget in (
+            self._font_combo,
+            self._size_spin,
+            self._bold_button,
+            self._italic_button,
+            self._underline_button,
+        ):
             widget.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
             row.addWidget(widget)
         self._size_spin.lineEdit().setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)

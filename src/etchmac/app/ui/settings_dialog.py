@@ -58,10 +58,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(self._projects_page(projects_location), "Projects")
         layout.addWidget(tabs)
 
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok
-            | QDialogButtonBox.StandardButton.Cancel
-        )
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -91,12 +88,8 @@ class SettingsDialog(QDialog):
         self.start_with_editor.setChecked(start_with_editor)
         self.start_with_editor.setToolTip("Open the Editor first for new projects")
 
-        grid.addWidget(
-            QLabel("Theme"), 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
-        )
-        grid.addWidget(
-            self.theme_combo, 0, 1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-        )
+        grid.addWidget(QLabel("Theme"), 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        grid.addWidget(self.theme_combo, 0, 1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         checkboxes = (
             ("Auto Sleep", self.auto_sleep),
             ("Solid Pixels", self.solid_pixels),

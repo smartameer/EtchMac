@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
 from ...widgets import RulerWidget
 from .editor_items import (
     DEFAULT_IMAGE_WIDTH_MM,
@@ -225,7 +226,9 @@ class EditorCanvas(QGraphicsView):
     def _size_target(self) -> QGraphicsItem | None:
         if isinstance(self._draft, (ShapeItem, LineItem)):
             return self._draft
-        return next((i for i in self.scene().selectedItems() if isinstance(i, (ShapeItem, LineItem)) and i.is_resizing()), None)
+        return next(
+            (i for i in self.scene().selectedItems() if isinstance(i, (ShapeItem, LineItem)) and i.is_resizing()), None
+        )
 
     def _draw_size_label(self, painter: QPainter) -> None:
         target = self._size_target()
@@ -309,7 +312,9 @@ class EditorCanvas(QGraphicsView):
             self.set_tool("select")
             return
         if event.key() in _ARROW_OFFSETS:
-            self._nudge_selected(event.key(), NUDGE_SHIFT_MM if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else NUDGE_MM)
+            self._nudge_selected(
+                event.key(), NUDGE_SHIFT_MM if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else NUDGE_MM
+            )
             return
         command = _command_for(event)
         if command is not None:
@@ -491,7 +496,9 @@ class EditorPage(QWidget):
         rule.setStyleSheet("background: rgba(0, 0, 0, 0.35);")
         shadow = QFrame(self)
         shadow.setFixedHeight(4)
-        shadow.setStyleSheet("background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(0, 0, 0, 0.22), stop:1 rgba(0, 0, 0, 0));")
+        shadow.setStyleSheet(
+            "background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(0, 0, 0, 0.22), stop:1 rgba(0, 0, 0, 0));"
+        )
         layout.addWidget(rule)
         layout.addWidget(shadow)
 

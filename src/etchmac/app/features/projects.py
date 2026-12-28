@@ -6,10 +6,10 @@ import shutil
 import zipfile
 from datetime import datetime
 from pathlib import Path
+
 from PyQt6.QtCore import QSettings
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QComboBox, QDialog, QFileDialog, QInputDialog, QMessageBox
-
 
 DEFAULT_PROJECT_ROOT = Path.home() / "Library" / "Application Support" / "EtchMac" / "Projects"
 
@@ -54,9 +54,11 @@ class ProjectsMixin:
         if not folder_name:
             return
         folder = project_root() / folder_name
-        if folder.exists() and QMessageBox.question(
-            self, "Save Project", f"Replace the existing project '{name}'?"
-        ) != QMessageBox.StandardButton.Yes:
+        if (
+            folder.exists()
+            and QMessageBox.question(self, "Save Project", f"Replace the existing project '{name}'?")
+            != QMessageBox.StandardButton.Yes
+        ):
             return
         self._write_project(folder, name)
 

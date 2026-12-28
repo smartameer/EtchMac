@@ -7,7 +7,6 @@
 <p>
   <img alt="GRBL 1.1" src="https://img.shields.io/badge/GRBL%201.1-4c8fbd">
   <img alt="Safe Streaming" src="https://img.shields.io/badge/Safe%20Streaming-6ce5a5">
-  <img alt="Image -> G-code" src="https://img.shields.io/badge/Image%20--%3E%20G--code-e56b2f">
   <img alt="Opensource" src="https://img.shields.io/badge/Opensource-555555">
 </p>
 

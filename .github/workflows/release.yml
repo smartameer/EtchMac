@@ -26,10 +26,10 @@ jobs:
       - name: Build application bundle
         run: pyinstaller --noconfirm packaging/EtchMac-MacOS.spec
       - name: Apply ad-hoc signature
-        run: codesign --force --deep --sign - "dist/EtchMac for macOS.app"
+        run: codesign --force --deep --sign - "dist/EtchMac.app"
       - name: Package bundle
         run: |
-          ditto -c -k --sequesterRsrc --keepParent "dist/EtchMac for macOS.app" "dist/EtchMac-for-macOS.zip"
+          ditto -c -k --sequesterRsrc --keepParent "dist/EtchMac.app" "dist/EtchMac-for-macOS.zip"
           shasum -a 256 "dist/EtchMac-for-macOS.zip" > "dist/EtchMac-for-macOS.zip.sha256"
       - uses: actions/upload-artifact@v7
         with:

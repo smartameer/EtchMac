@@ -4,6 +4,7 @@ from PyQt6.QtCore import QSettings, Qt
 from PyQt6.QtGui import QAction, QColor, QGuiApplication, QKeySequence, QPainter, QPalette
 from PyQt6.QtWidgets import (
     QAbstractButton,
+    QApplication,
     QAbstractSpinBox,
     QComboBox,
     QGraphicsScene,
@@ -254,11 +255,21 @@ class LayoutMixin:
         self._set_bottom_collapsed(False)
         self.workspace_tabs.set_current_widget(widget)
 
+    def _update_edit_actions(self) -> None:
+        in_editor = self.pages.currentWidget() is self.editor
+        self.edit_menu.menuAction().setVisible(in_editor)
+        for action in self.edit_actions:
+            action.setEnabled(in_editor)
+        self.undo_action.setEnabled(in_editor and self.editor.can_undo())
+        self.redo_action.setEnabled(in_editor and self.editor.can_redo())
+
     def _on_page_changed(self, _index: int) -> None:
         in_playground = self.pages.currentWidget() is self.playground
         self.open_image_action.setEnabled(in_playground)
         self.open_gcode_action.setEnabled(in_playground)
         self.playground_menu.menuAction().setVisible(in_playground)
+        self.machine_menu.menuAction().setVisible(in_playground)
+        self._update_edit_actions()
         self._update_controls()
 
     def _build_menu(self) -> None:
@@ -282,6 +293,35 @@ class LayoutMixin:
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
 
+        self.edit_menu = self.menuBar().addMenu("Edit")
+        self.edit_actions: list[QAction] = []
+        edit_items = [
+            ("Undo", QKeySequence.StandardKey.Undo, self.editor.edit_undo),
+            ("Redo", QKeySequence.StandardKey.Redo, self.editor.edit_redo),
+            None,
+            ("Cut", QKeySequence.StandardKey.Cut, self.editor.edit_cut),
+            ("Copy", QKeySequence.StandardKey.Copy, self.editor.edit_copy),
+            ("Paste", QKeySequence.StandardKey.Paste, self.editor.edit_paste),
+            ("Delete", None, self.editor.edit_delete),
+            None,
+            ("Select All", QKeySequence.StandardKey.SelectAll, self.editor.edit_select_all),
+        ]
+        for entry in edit_items:
+            if entry is None:
+                self.edit_menu.addSeparator()
+                continue
+            label, shortcut, slot = entry
+            action = QAction(label, self)
+            if shortcut is not None:
+                action.setShortcut(shortcut)
+            action.triggered.connect(slot)
+            self.edit_menu.addAction(action)
+            self.edit_actions.append(action)
+
+        self.undo_action, self.redo_action = self.edit_actions[0], self.edit_actions[1]
+        self.editor.history_changed.connect(self._update_edit_actions)
+        QApplication.instance().focusChanged.connect(lambda *_: self._update_edit_actions())
+
         self.playground_menu = self.menuBar().addMenu("Playground")
         self.save_project_action = QAction("Save", self)
         self.save_project_action.setShortcut(QKeySequence.StandardKey.Save)
@@ -301,10 +341,8 @@ class LayoutMixin:
         preview_menu.addAction("Resize", lambda: self.toggle_selection("resize"))
         preview_menu.addAction("Crop", lambda: self.toggle_selection("crop"))
         preview_menu.addAction("3D", self.depth_button.toggle)
-        self.pages.currentChanged.connect(self._on_page_changed)
-        self._on_page_changed(self.pages.currentIndex())
 
-        machine_menu = self.menuBar().addMenu("Machine")
+        machine_menu = self.machine_menu = self.menuBar().addMenu("Machine")
         machine_menu.addAction("Refresh Ports", self.populate_ports)
         machine_menu.addAction("Request Settings ($$)", lambda: self.send_command("$$"))
         machine_menu.addAction("Request Parser State ($G)", lambda: self.send_command("$G"))
@@ -317,6 +355,8 @@ class LayoutMixin:
         machine_menu.addSeparator()
         self.alarm_action = machine_menu.addAction("Alarms...", self.show_alarms)
         self.alarm_action.setEnabled(False)
+        self.pages.currentChanged.connect(self._on_page_changed)
+        self._on_page_changed(self.pages.currentIndex())
 
         window_menu = self.menuBar().addMenu("Window")
         projects_action = QAction("Projects", self)

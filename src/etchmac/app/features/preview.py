@@ -51,7 +51,7 @@ class PreviewMixin:
         stride = max(1, math.ceil(len(segments) / limit))
         rapid_pen = QPen(self.palette().color(QPalette.ColorRole.Mid), 0)
         rapid_pen.setStyle(Qt.PenStyle.DashLine)
-        burn_pen = QPen(QColor("#ff7a3d"), 0)
+        burn_pen = QPen(self.palette().color(QPalette.ColorRole.WindowText), 0)
         for segment in segments[::stride]:
             pen = rapid_pen if segment.rapid or segment.power <= 0 else burn_pen
             self.preview_scene.addLine(
@@ -82,8 +82,8 @@ class PreviewMixin:
     def _draw_grid(self, minimum_x: float, maximum_x: float, minimum_y: float, maximum_y: float) -> None:
         span = max(maximum_x - minimum_x, maximum_y - minimum_y, 10)
         step = 1 if span <= 25 else 5 if span <= 100 else 10
-        grid_color = self.palette().color(QPalette.ColorRole.Mid)
-        grid_color.setAlpha(110)
+        grid_color = self.palette().color(QPalette.ColorRole.WindowText)
+        grid_color.setAlpha(70)
         grid_pen = QPen(grid_color, 0)
         start_x = math.floor(minimum_x / step) * step
         end_x = math.ceil(maximum_x / step) * step

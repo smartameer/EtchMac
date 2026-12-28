@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PyQt6.QtCore import QByteArray, QRectF, QSize, Qt
+from PyQt6.QtCore import QByteArray, QEvent, QObject, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
 from PyQt6.QtWidgets import QAbstractButton, QApplication, QWidget
 
@@ -17,6 +17,7 @@ _LABEL = "sfLabel"
 _SIZE = "sfSize"
 _ACCENT = "sfAccent"
 _GHOST = "sfGhost"
+_HOVER = "sfHover"
 _GHOST_STYLE = (
     "QAbstractButton { background: transparent; border: none; border-radius: 6px; padding: 5px 7px; }"
     "QAbstractButton:hover { background: rgba(128, 128, 128, 40); }"
@@ -75,6 +76,16 @@ def window_bar_colour(dark: bool) -> QColor | None:
     return resolved[0] if resolved else None
 
 
+def system_accent_colour() -> QColor | None:
+    """The macOS system accent colour (System Settings > Appearance), or None off-mac."""
+    if AppKit is None:
+        return None
+    colour = AppKit.NSColor.controlAccentColor().colorUsingColorSpace_(AppKit.NSColorSpace.sRGBColorSpace())
+    if colour is None:
+        return None
+    return QColor.fromRgbF(colour.redComponent(), colour.greenComponent(), colour.blueComponent())
+
+
 def is_dark_theme() -> bool:
     """Dark appearance from the macOS effective appearance, falling back to the application palette."""
     if AppKit is None:
@@ -104,12 +115,27 @@ def set_symbol_button(
     _apply_symbol(button)
 
 
+class _HoverAccent(QObject):
+    """Repaints a ghost button's icon when the pointer enters or leaves it."""
+
+    def __init__(self, button: QAbstractButton) -> None:
+        super().__init__(button)
+        self._button = button
+
+    def eventFilter(self, _obj, event) -> bool:  # noqa: N802
+        if event.type() in (QEvent.Type.Enter, QEvent.Type.Leave):
+            self._button.setProperty(_HOVER, event.type() == QEvent.Type.Enter)
+            _apply_symbol(self._button)
+        return False
+
+
 def set_ghost_button(button: QAbstractButton, symbol: str, label: str, size: int = 16) -> None:
-    """Borderless icon button; when checked only the icon takes the accent colour."""
+    """Borderless icon button; the icon takes the accent colour when checked or hovered."""
     button.setProperty(_GHOST, True)
     button.setStyleSheet(_GHOST_STYLE)
     set_symbol_button(button, symbol, label, size=size)
     button.toggled.connect(lambda _checked: _apply_symbol(button))
+    button.installEventFilter(_HoverAccent(button))
 
 
 def set_symbol_icon(button: QAbstractButton, symbol: str) -> None:
@@ -126,8 +152,8 @@ def refresh_symbol_buttons(root: QWidget) -> None:
 def _apply_symbol(button: QAbstractButton) -> None:
     size = int(button.property(_SIZE))
     colour = symbol_colour(button.palette(), bool(button.property(_ACCENT)))
-    if button.property(_GHOST) and button.isChecked():
-        colour = QColor(button.palette().color(QPalette.ColorRole.Highlight))
+    if button.property(_GHOST) and button.isEnabled() and (button.isChecked() or button.property(_HOVER)):
+        colour = system_accent_colour() or QColor(button.palette().color(QPalette.ColorRole.Highlight))
     icon = sf_icon(button.property(_SYMBOL), colour, size)
     if icon is None:
         button.setText(button.property(_LABEL))

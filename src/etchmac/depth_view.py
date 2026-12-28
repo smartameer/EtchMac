@@ -8,16 +8,18 @@ from PyQt6.QtWidgets import QWidget
 
 from .depth import DepthMap
 
-HIGH_DEPTH = QColor(255, 122, 61)
-WALL_SHADES = {
-    "left": HIGH_DEPTH.darker(125),
-    "right": HIGH_DEPTH.darker(150),
-    "up": HIGH_DEPTH.darker(115),
-    "down": HIGH_DEPTH.darker(175),
-}
 HEIGHT_FRACTION = 0.12  # tallest cut drawn as this fraction of the artwork size (display only)
 BORDER_COLOUR = QColor(120, 120, 120)
 AXIS_COLOUR = QColor(200, 200, 200)
+
+
+def _wall_shades(base: QColor) -> dict[str, QColor]:
+    return {
+        "left": QColor(base).lighter(125),
+        "right": QColor(base).lighter(150),
+        "up": QColor(base).lighter(115),
+        "down": QColor(base).lighter(175),
+    }
 
 
 def _nice_step(length: float) -> float:
@@ -66,7 +68,7 @@ class DepthView(QWidget):
         exaggeration = 0.0
         if depth.max_depth_mm > 0:
             exaggeration = HEIGHT_FRACTION * max(depth.width_mm, depth.height_mm) / depth.max_depth_mm
-        faces = self._faces(depth, exaggeration)
+        faces = self._faces(depth, exaggeration, self.palette().color(QPalette.ColorRole.WindowText))
         rulers, labels = self._rulers(depth, exaggeration)
         ruler_lines = [(self._project(*a)[:2], self._project(*b)[:2], colour) for a, b, colour in rulers]
         label_points = [(text, self._project(*point)[:2]) for text, point in labels]
@@ -115,7 +117,8 @@ class DepthView(QWidget):
         )
         painter.drawText(12, 40, f"Height exaggerated {exaggeration:.0f}x (display only)")
 
-    def _faces(self, depth: DepthMap, exaggeration: float) -> list[tuple[float, list[tuple[float, float]], QColor]]:
+    def _faces(self, depth: DepthMap, exaggeration: float, base: QColor) -> list[tuple[float, list[tuple[float, float]], QColor]]:
+        shades = _wall_shades(base)
         rows = depth.rows
         cell_width = depth.width_mm / len(rows[0])
         cell_height = depth.height_mm / len(rows)
@@ -129,15 +132,15 @@ class DepthView(QWidget):
                 top = depth.height_mm / 2 - row_index * cell_height
                 bottom = top - cell_height
                 z = -value * exaggeration
-                quads = [([(left, top, z), (right, top, z), (right, bottom, z), (left, bottom, z)], HIGH_DEPTH)]
+                quads = [([(left, top, z), (right, top, z), (right, bottom, z), (left, bottom, z)], base)]
                 if self._neighbour(rows, row_index, column_index - 1) < value:
-                    quads.append(([(left, top, z), (left, bottom, z), (left, bottom, 0.0), (left, top, 0.0)], WALL_SHADES["left"]))
+                    quads.append(([(left, top, z), (left, bottom, z), (left, bottom, 0.0), (left, top, 0.0)], shades["left"]))
                 if self._neighbour(rows, row_index, column_index + 1) < value:
-                    quads.append(([(right, top, z), (right, bottom, z), (right, bottom, 0.0), (right, top, 0.0)], WALL_SHADES["right"]))
+                    quads.append(([(right, top, z), (right, bottom, z), (right, bottom, 0.0), (right, top, 0.0)], shades["right"]))
                 if self._neighbour(rows, row_index - 1, column_index) < value:
-                    quads.append(([(left, top, z), (right, top, z), (right, top, 0.0), (left, top, 0.0)], WALL_SHADES["up"]))
+                    quads.append(([(left, top, z), (right, top, z), (right, top, 0.0), (left, top, 0.0)], shades["up"]))
                 if self._neighbour(rows, row_index + 1, column_index) < value:
-                    quads.append(([(left, bottom, z), (right, bottom, z), (right, bottom, 0.0), (left, bottom, 0.0)], WALL_SHADES["down"]))
+                    quads.append(([(left, bottom, z), (right, bottom, z), (right, bottom, 0.0), (left, bottom, 0.0)], shades["down"]))
                 for quad, shade in quads:
                     projected = [self._project(*corner) for corner in quad]
                     away = sum(point[2] for point in projected) / 4

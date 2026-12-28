@@ -7,8 +7,9 @@ from collections.abc import Iterator
 
 from PyQt6 import sip
 from PyQt6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap
 from PyQt6.QtWidgets import (
+    QApplication,
     QGraphicsItem,
     QGraphicsItemGroup,
     QGraphicsPixmapItem,
@@ -35,6 +36,25 @@ def _square(centre: QPointF, size: float) -> QRectF:
     return QRectF(centre.x() - size / 2, centre.y() - size / 2, size, size)
 
 
+def _ink(colour: QColor | None) -> QColor:
+    # None means follow the current theme's text colour at paint time.
+    return colour if colour is not None else QApplication.palette().windowText().color()
+
+
+def _cursor_for_hit(hit: str | None) -> Qt.CursorShape:
+    if hit in ("tl", "br"):
+        return Qt.CursorShape.SizeFDiagCursor
+    if hit in ("tr", "bl"):
+        return Qt.CursorShape.SizeBDiagCursor
+    if hit == "radius":
+        return Qt.CursorShape.SizeHorCursor
+    if hit == "bend":
+        return Qt.CursorShape.SizeVerCursor
+    if hit in ("start", "end"):
+        return Qt.CursorShape.CrossCursor
+    return Qt.CursorShape.SizeAllCursor
+
+
 ITEM_ID_KEY = 1
 
 
@@ -50,7 +70,7 @@ def _item_id(item: QGraphicsItem) -> str:
 class ShapeItem(QGraphicsItem):
     """Rectangle, rounded square, circle or oval. Corner radius runs from 0 to 50% of the shorter side."""
 
-    def __init__(self, rect: QRectF, colour: QColor, radius_ratio: float = 0.0, oval: bool = False) -> None:
+    def __init__(self, rect: QRectF, colour: QColor | None, radius_ratio: float = 0.0, oval: bool = False) -> None:
         super().__init__()
         self._rect = rect.normalized()
         self._colour = colour
@@ -59,6 +79,7 @@ class ShapeItem(QGraphicsItem):
         self.filled = False
         self.line_width = DEFAULT_LINE_MM
         self._drag: str | None = None
+        self.setAcceptHoverEvents(True)
         self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsMovable | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
 
     def rect(self) -> QRectF:
@@ -87,8 +108,8 @@ class ShapeItem(QGraphicsItem):
         return self._rect.adjusted(-margin, -margin, margin, margin)
 
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
-        painter.setPen(QPen(self._colour, self.line_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.MiterJoin))
-        painter.setBrush(QBrush(self._colour) if self.filled else QBrush(Qt.BrushStyle.NoBrush))
+        painter.setPen(QPen(_ink(self._colour), self.line_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap, Qt.PenJoinStyle.MiterJoin))
+        painter.setBrush(QBrush(_ink(self._colour)) if self.filled else QBrush(Qt.BrushStyle.NoBrush))
         radius = self._radius()
         if self.oval:
             painter.drawEllipse(self._rect)
@@ -114,7 +135,7 @@ class ShapeItem(QGraphicsItem):
             self.radius_ratio = min(max(offset / side, 0.0), 0.5)
             self.update()
         else:
-            self._resize(event.pos())
+            self._resize(event.pos(), bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier))
         if self._drag is not None:
             event.accept()
 
@@ -124,6 +145,30 @@ class ShapeItem(QGraphicsItem):
         else:
             self._drag = None
             event.accept()
+
+    def shape(self) -> QPainterPath:  # noqa: N802
+        outline = QPainterPath()
+        if self.oval:
+            outline.addEllipse(self._rect)
+        else:
+            outline.addRoundedRect(self._rect, self._radius(), self._radius())
+        stroker = QPainterPathStroker()
+        stroker.setWidth(max(self.line_width, HIT_WIDTH_MM))
+        path = stroker.createStroke(outline)
+        if self.filled:
+            path = path.united(outline)
+        if self.isSelected():
+            for point in self._corners().values():
+                path.addRect(_square(point, HANDLE_SIZE))
+            if not self.oval:
+                path.addEllipse(_square(self._radius_dot(), DOT_SIZE))
+        return path
+
+    def hoverMoveEvent(self, event) -> None:  # noqa: N802
+        self.setCursor(_cursor_for_hit(self._hit(event.pos())))
+
+    def hoverLeaveEvent(self, event) -> None:  # noqa: N802
+        self.unsetCursor()
 
     def _radius(self) -> float:
         return self.radius_ratio * min(self._rect.width(), self._rect.height())
@@ -148,7 +193,7 @@ class ShapeItem(QGraphicsItem):
     def is_resizing(self) -> bool:
         return self._drag not in (None, "radius")
 
-    def _resize(self, pos: QPointF) -> None:
+    def _resize(self, pos: QPointF, square: bool = False) -> None:
         left, top, right, bottom = self._rect.left(), self._rect.top(), self._rect.right(), self._rect.bottom()
         drag = self._drag or ""
         if drag[0] == "t":
@@ -159,6 +204,20 @@ class ShapeItem(QGraphicsItem):
             left = pos.x()
         else:
             right = pos.x()
+        if square:
+            anchor_x = self._rect.right() if drag[1] == "l" else self._rect.left()
+            anchor_y = self._rect.bottom() if drag[0] == "t" else self._rect.top()
+            side = max(abs(pos.x() - anchor_x), abs(pos.y() - anchor_y))
+            corner_x = anchor_x + (-side if drag[1] == "l" else side)
+            corner_y = anchor_y + (-side if drag[0] == "t" else side)
+            if drag[1] == "l":
+                left = corner_x
+            else:
+                right = corner_x
+            if drag[0] == "t":
+                top = corner_y
+            else:
+                bottom = corner_y
         if right - left < MIN_SIDE_MM or bottom - top < MIN_SIDE_MM:
             return
         self.set_rect(QRectF(QPointF(left, top), QPointF(right, bottom)))
@@ -166,11 +225,14 @@ class ShapeItem(QGraphicsItem):
     def _paint_handles(self, painter: QPainter) -> None:
         painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
         painter.setPen(QPen(SELECTION_BLUE, 0, Qt.PenStyle.DashLine))
-        painter.drawRect(self._rect)
+        if self.oval:
+            painter.drawEllipse(self._rect)
+        else:
+            painter.drawRoundedRect(self._rect, self._radius(), self._radius())
         painter.setPen(QPen(SELECTION_BLUE, 0))
         painter.setBrush(QBrush(QColor("white")))
         for point in self._corners().values():
-            painter.drawRect(_square(point, HANDLE_SIZE))
+            painter.drawEllipse(_square(point, HANDLE_SIZE))
         if not self.oval:
             painter.setPen(QPen(RADIUS_GREEN, 0))
             painter.setBrush(QBrush(RADIUS_GREEN))
@@ -192,12 +254,13 @@ class _NoSelectionFrame:
 class LineItem(QGraphicsItem):
     """Straight line or one-bend polyline. End squares move the ends; the green dot bends the line."""
 
-    def __init__(self, points: list[QPointF], colour: QColor, line_width: float = DEFAULT_LINE_MM) -> None:
+    def __init__(self, points: list[QPointF], colour: QColor | None, line_width: float = DEFAULT_LINE_MM) -> None:
         super().__init__()
         self._points = [QPointF(p) for p in points]
         self._colour = colour
         self.line_width = line_width
         self._drag: str | None = None
+        self.setAcceptHoverEvents(True)
         self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsMovable | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
 
     def points(self) -> list[QPointF]:
@@ -235,7 +298,7 @@ class LineItem(QGraphicsItem):
         return path
 
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
-        painter.setPen(_line_pen(self._colour, self.line_width))
+        painter.setPen(_line_pen(_ink(self._colour), self.line_width))
         painter.setBrush(QBrush(Qt.BrushStyle.NoBrush))
         painter.drawPath(self._path())
         if self.isSelected():
@@ -273,6 +336,12 @@ class LineItem(QGraphicsItem):
             self._drag = None
             event.accept()
 
+    def hoverMoveEvent(self, event) -> None:  # noqa: N802
+        self.setCursor(_cursor_for_hit(self._hit(event.pos())))
+
+    def hoverLeaveEvent(self, event) -> None:  # noqa: N802
+        self.unsetCursor()
+
     def _path(self) -> QPainterPath:
         path = QPainterPath(self._points[0])
         for point in self._points[1:]:
@@ -305,7 +374,7 @@ class LineItem(QGraphicsItem):
         painter.setPen(QPen(SELECTION_BLUE, 0))
         painter.setBrush(QBrush(QColor("white")))
         for point in self._handle_points():
-            painter.drawRect(_square(point, HANDLE_SIZE))
+            painter.drawEllipse(_square(point, HANDLE_SIZE))
         painter.setPen(QPen(RADIUS_GREEN, 0))
         painter.setBrush(QBrush(RADIUS_GREEN))
         painter.drawEllipse(_square(self._bend_point(), DOT_SIZE))
@@ -316,7 +385,22 @@ class TextItem(_NoSelectionFrame, QGraphicsTextItem):
         super().__init__(content)
         self.setDefaultTextColor(colour)
         self.setFlags(QGraphicsItem.GraphicsItemFlag.ItemIsMovable | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+
+    def start_editing(self) -> None:
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextEditorInteraction)
+        self.setFocus()
+
+    def mouseDoubleClickEvent(self, event) -> None:  # noqa: N802
+        self.start_editing()
+        super().mouseDoubleClickEvent(event)
+
+    def focusOutEvent(self, event) -> None:  # noqa: N802
+        super().focusOutEvent(event)
+        # Keep editing while the emoji picker or another window takes activation.
+        if event.reason() in (Qt.FocusReason.ActiveWindowFocusReason, Qt.FocusReason.PopupFocusReason):
+            return
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
 
 
 class ImageItem(_NoSelectionFrame, QGraphicsPixmapItem):
@@ -430,7 +514,18 @@ def item_to_dict(item: QGraphicsItem) -> dict | None:
     elif isinstance(item, LineItem):
         entry = {"kind": "line", "points": [[p.x(), p.y()] for p in item.points()], "line_width": item.line_width}
     elif isinstance(item, TextItem):
-        entry = {"kind": "text", "text": item.toPlainText()}
+        font = item.font()
+        entry = {
+            "kind": "text",
+            "text": item.toPlainText(),
+            "font": {
+                "family": font.family(),
+                "point_size": font.pointSizeF(),
+                "bold": font.bold(),
+                "italic": font.italic(),
+                "underline": font.underline(),
+            },
+        }
     elif isinstance(item, ShapeItem):
         rect = item.rect()
         entry = {
@@ -470,14 +565,22 @@ def item_from_dict(entry: dict, colour: QColor) -> QGraphicsItem:
     item: QGraphicsItem
     if kind == "text":
         item = TextItem(entry["text"], colour)
+        saved = entry.get("font")
+        if saved:
+            font = QFont(saved["family"])
+            font.setPointSizeF(saved["point_size"])
+            font.setBold(saved["bold"])
+            font.setItalic(saved["italic"])
+            font.setUnderline(saved["underline"])
+            item.setFont(font)
     elif kind == "line":
         raw = entry.get("points") or [[entry["line"][0], entry["line"][1]], [entry["line"][2], entry["line"][3]]]
-        item = LineItem([QPointF(x, y) for x, y in raw], colour, entry.get("line_width", DEFAULT_LINE_MM))
+        item = LineItem([QPointF(x, y) for x, y in raw], None, entry.get("line_width", DEFAULT_LINE_MM))
     elif kind in ("shape", "rectangle", "circle"):
         x, y, width, height = entry["rect"]
         shape = ShapeItem(
             QRectF(x, y, width, height),
-            colour,
+            None,
             entry.get("radius_ratio", 0.0),
             oval=entry.get("oval", kind == "circle"),
         )

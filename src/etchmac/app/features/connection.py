@@ -16,8 +16,12 @@ class ConnectionMixin:
         if self.demo_mode:
             self.port_combo.addItem("Demo controller (no hardware)", "__demo__")
         for port in sorted(QSerialPortInfo.availablePorts(), key=lambda item: item.portName()):
+            path = port.systemLocation()
             description = port.description() or "Serial device"
-            self.port_combo.addItem(f"{port.portName()} — {description}", port.portName())
+            # Only outgoing /dev/cu.* ports; tty.* and Bluetooth ports break opening on macOS.
+            if not path.startswith("/dev/cu.") or any(k in (path + description).lower() for k in ("bluetooth", "debug-console")):
+                continue
+            self.port_combo.addItem(f"{port.portName()} — {description}", path)
         if current is not None:
             index = self.port_combo.findData(current)
             if index >= 0:

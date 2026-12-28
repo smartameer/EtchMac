@@ -32,9 +32,6 @@
 
 ## Promotion
 
-- [ ] Upload `assets/social-preview.png` in repository settings.
-- [ ] Set the repository description, website, and topics from `docs/PROMOTION_KIT.md`.
-- [ ] Enable GitHub Pages with GitHub Actions and run the `GitHub Pages` workflow.
 - [ ] Publish the release announcement.
 - [ ] Open or update the hardware compatibility feedback issue.
 - [ ] Monitor issues for installation and safety-critical reports.

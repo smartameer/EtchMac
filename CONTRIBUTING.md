@@ -12,8 +12,8 @@ Thank you for helping improve EtchMac for macOS. Contributions should keep the a
 ## Development setup
 
 ```bash
-git clone https://github.com/alexkypraiou/EtchMac-MacOS-Controller.git
-cd EtchMac-MacOS-Controller
+git clone https://github.com/smartameer/EtchMac.git
+cd EtchMac
 
 python3 -m venv .venv
 source .venv/bin/activate

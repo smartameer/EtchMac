@@ -76,53 +76,9 @@ def generate_icon() -> None:
     image.save(ASSETS / "app-icon-1024.png", optimize=True)
 
 
-def generate_social_preview() -> None:
-    width, height = 1_280, 640
-    image = vertical_gradient((width, height), (22, 29, 39), (8, 12, 18)).convert("RGBA")
-
-    glow = Image.new("RGBA", image.size, (0, 0, 0, 0))
-    glow_draw = ImageDraw.Draw(glow)
-    glow_draw.ellipse((740, -170, 1_420, 510), fill=(229, 107, 47, 76))
-    glow_draw.ellipse((-200, 350, 520, 950), fill=(62, 128, 167, 42))
-    glow = glow.filter(ImageFilter.GaussianBlur(100))
-    image = Image.alpha_composite(image, glow)
-
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((62, 54, 170, 162), radius=26, fill="#1c2632", outline="#46576b", width=3)
-    add_machine_path(draw, (82, 82), 0.74)
-    draw.text((62, 210), "EtchMac", font=font(72, bold=True), fill="#ffffff")
-    draw.text((62, 292), "for macOS", font=font(56, bold=True), fill="#ff7a3d")
-    draw.text((65, 375), "Control. Preview. Engrave.", font=font(27), fill="#b9c5d3")
-
-    pills = ["GRBL 1.1", "Safe streaming", "Image → G-code", "Open source"]
-    x_position = 64
-    for label in pills:
-        label_font = font(17, bold=True)
-        bounds = draw.textbbox((0, 0), label, font=label_font)
-        pill_width = bounds[2] - bounds[0] + 34
-        draw.rounded_rectangle(
-            (x_position, 458, x_position + pill_width, 501), radius=21, fill="#202b38", outline="#3f4f62", width=2
-        )
-        draw.text((x_position + 17, 468), label, font=label_font, fill="#dce5ef")
-        x_position += pill_width + 12
-
-    card = (750, 96, 1_214, 550)
-    draw.rounded_rectangle(card, radius=26, fill="#151c25", outline="#344356", width=3)
-    draw.rounded_rectangle((785, 133, 1_179, 190), radius=12, fill="#202a36")
-    draw.ellipse((808, 153, 824, 169), fill="#6ce5a5")
-    draw.text((842, 147), "GRBL controller connected", font=font(18, bold=True), fill="#dfe9f3")
-    draw.line((814, 467, 814, 243, 1_117, 243), fill="#566a80", width=5, joint="curve")
-    add_machine_path(draw, (842, 286), 2.45)
-    draw.rounded_rectangle((792, 485, 1_172, 519), radius=16, fill="#251d19")
-    draw.rounded_rectangle((792, 485, 1_079, 519), radius=16, fill="#e56b2f")
-    draw.text((65, 564), "github.com/alexkypraiou/EtchMac-MacOS-Controller", font=font(18), fill="#7f8d9d")
-    image.convert("RGB").save(ASSETS / "social-preview.png", optimize=True, quality=95)
-
-
 def main() -> None:
     ASSETS.mkdir(parents=True, exist_ok=True)
     generate_icon()
-    generate_social_preview()
 
 
 if __name__ == "__main__":

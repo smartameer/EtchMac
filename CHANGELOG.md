@@ -39,6 +39,6 @@ All notable project changes are documented here. This project follows [Semantic 
 - Duplicate source code stored in `PyCode.txt`.
 - Undeclared and unused PySerial dependency.
 
-[Unreleased]: https://github.com/alexkypraiou/EtchMac-MacOS-Controller/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/alexkypraiou/EtchMac-MacOS-Controller/releases/tag/v0.2.0
+[Unreleased]: https://github.com/smartameer/EtchMac/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/smartameer/EtchMac/releases/tag/v0.2.0
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import QByteArray, QRectF, QSize, Qt
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
-from PyQt6.QtWidgets import QAbstractButton, QWidget
+from PyQt6.QtWidgets import QAbstractButton, QApplication, QWidget
 
 from ...appearance import is_dark
 
@@ -75,10 +75,20 @@ def window_bar_colour(dark: bool) -> QColor | None:
     return resolved[0] if resolved else None
 
 
+def is_dark_theme() -> bool:
+    """Dark appearance from the macOS effective appearance, falling back to the application palette."""
+    if AppKit is None:
+        return is_dark(QApplication.palette())
+    app = AppKit.NSApplication.sharedApplication()
+    appearance = app.effectiveAppearance()
+    match = appearance.bestMatchFromAppearancesWithNames_([AppKit.NSAppearanceNameAqua, AppKit.NSAppearanceNameDarkAqua])
+    return match == AppKit.NSAppearanceNameDarkAqua
+
+
 def symbol_colour(palette, accent: bool = False) -> QColor:
     if accent:
         return QColor(Qt.GlobalColor.white)
-    return QColor("#f5f5f7") if is_dark(palette) else QColor("#1d1d1f")
+    return QColor("#f5f5f7") if is_dark_theme() else QColor("#1d1d1f")
 
 
 def set_symbol_button(
@@ -122,6 +132,9 @@ def _apply_symbol(button: QAbstractButton) -> None:
     if icon is None:
         button.setText(button.property(_LABEL))
         return
+    disabled = sf_icon(button.property(_SYMBOL), QColor("#8e8e93"), size)
+    if disabled is not None:
+        icon.addPixmap(disabled.pixmap(QSize(size, size)), QIcon.Mode.Disabled)
     button.setText("")
     button.setIcon(icon)
     button.setIconSize(QSize(size, size))

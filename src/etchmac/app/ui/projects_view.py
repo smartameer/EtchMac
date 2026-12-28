@@ -50,6 +50,7 @@ class ProjectsView(QWidget):
         self.grid.setSpacing(16)
         self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
         self.scroll.setWidget(host)
+        self.scroll.viewport().installEventFilter(self)
         layout.addWidget(self.scroll, 1)
         self._cards: list[ProjectCard] = []
         self.new_tile = QPushButton("+")
@@ -81,9 +82,10 @@ class ProjectsView(QWidget):
         self._cards = []
         self._load_projects()
 
-    def resizeEvent(self, event) -> None:  # noqa: N802
-        super().resizeEvent(event)
-        self._arrange_cards()
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if watched is self.scroll.viewport() and event.type() == QEvent.Type.Resize:
+            self._arrange_cards()
+        return super().eventFilter(watched, event)
 
     def _arrange_cards(self) -> None:
         columns = max(1, self.scroll.viewport().width() // (ProjectCard.WIDTH + self.grid.spacing()))

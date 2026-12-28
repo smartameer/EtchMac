@@ -147,7 +147,10 @@ class ProjectsMixin:
 
     def _new_playground(self) -> None:
         self._apply_project(PROJECT_ROOT, {})
-        self.show_playground()
+        if self._start_with_editor:
+            self.show_editor()
+        else:
+            self.show_playground()
 
     def _open_project_folder(self, folder: Path) -> None:
         if self.streamer.is_active:

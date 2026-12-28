@@ -41,12 +41,12 @@ from .editor_items import (
     item_from_dict,
     item_to_dict,
     iter_items,
-    recolour,
     rotate_items,
+    scene_outline,
     top_level,
     ungroup_items,
 )
-from .sf_symbols import set_ghost_button, set_symbol_icon, sf_icon, symbol_colour, window_bar_colour
+from .sf_symbols import refresh_symbol_buttons, set_ghost_button, set_symbol_icon, sf_icon, symbol_colour, window_bar_colour
 
 MIN_SIZE_MM = 2.0
 TOOL_LABELS = {"select": "Select", "rectangle": "Rectangle", "circle": "Circle", "line": "Line", "text": "Text"}
@@ -116,6 +116,7 @@ class EditorCanvas(QGraphicsView):
         self._tool = "select"
         self._origin = QPointF()
         self._draft: QGraphicsItem | None = None
+        self._pointer: QPoint | None = None
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self.setViewportUpdateMode(QGraphicsView.ViewportUpdateMode.FullViewportUpdate)
@@ -137,6 +138,31 @@ class EditorCanvas(QGraphicsView):
         for item in {top_level(item) for item in scene.selectedItems()}:
             scene.removeItem(item)
 
+    def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
+        super().drawBackground(painter, rect)
+        pixels_per_mm = abs(self.transform().m11())
+        if pixels_per_mm <= 0 or not math.isfinite(pixels_per_mm):
+            return
+        # 100 mm, 50 mm and 10 mm grids. Each line sits on a multiple of its step (0, 100, 200, ...),
+        # matching the ruler ticks. A finer grid is drawn only when its spacing is readable on screen.
+        base = self.palette().color(QPalette.ColorRole.Mid)
+        painter.save()
+        for step, alpha in ((100.0, 0.45), (50.0, 0.3), (10.0, 0.15)):
+            if step * pixels_per_mm < 12:
+                continue
+            colour = QColor(base)
+            colour.setAlphaF(alpha)
+            painter.setPen(QPen(colour, 0))
+            x = math.floor(rect.left() / step) * step
+            while x <= rect.right():
+                painter.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
+                x += step
+            y = math.floor(rect.top() / step) * step
+            while y <= rect.bottom():
+                painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
+                y += step
+        painter.restore()
+
     def drawForeground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
         super().drawForeground(painter, rect)
         selected = self.scene().selectedItems()
@@ -149,7 +175,7 @@ class EditorCanvas(QGraphicsView):
         for item in selected:
             if isinstance(item, (ShapeItem, LineItem)):
                 continue
-            box = QRectF(self.mapFromScene(item.sceneBoundingRect()).boundingRect()).adjusted(-3, -3, 3, 3)
+            box = QRectF(self.mapFromScene(scene_outline(item)).boundingRect()).adjusted(-3, -3, 3, 3)
             painter.setPen(QPen(accent, 2))
             painter.drawRect(box)
             painter.setPen(QPen(QColor("white"), 1))
@@ -157,9 +183,31 @@ class EditorCanvas(QGraphicsView):
             for corner in (box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight()):
                 painter.drawEllipse(corner, 4, 4)
             painter.setBrush(Qt.BrushStyle.NoBrush)
+        self._draw_size_label(painter)
         painter.restore()
 
+    def _size_target(self) -> QGraphicsItem | None:
+        if isinstance(self._draft, (ShapeItem, LineItem)):
+            return self._draft
+        return next((i for i in self.scene().selectedItems() if isinstance(i, (ShapeItem, LineItem)) and i.is_resizing()), None)
+
+    def _draw_size_label(self, painter: QPainter) -> None:
+        target = self._size_target()
+        if target is None or self._pointer is None:
+            return
+        outline = scene_outline(target)
+        text = f"{outline.width():.2f} × {outline.height():.2f} mm"
+        palette = self.palette()
+        box = QRectF(0, 0, painter.fontMetrics().horizontalAdvance(text) + 12, painter.fontMetrics().height() + 6)
+        box.moveBottomLeft(QPointF(self._pointer.x() + 12, self._pointer.y() - 12))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(palette.color(QPalette.ColorRole.ToolTipBase))
+        painter.drawRoundedRect(box, 4, 4)
+        painter.setPen(palette.color(QPalette.ColorRole.ToolTipText))
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
+
     def mousePressEvent(self, event) -> None:  # noqa: N802
+        self._pointer = event.position().toPoint()
         if self._tool == "select" or event.button() != Qt.MouseButton.LeftButton:
             super().mousePressEvent(event)
             return
@@ -174,6 +222,7 @@ class EditorCanvas(QGraphicsView):
         event.accept()
 
     def mouseMoveEvent(self, event) -> None:  # noqa: N802
+        self._pointer = event.position().toPoint()
         if self._draft is None:
             super().mouseMoveEvent(event)
             return
@@ -274,6 +323,7 @@ class EditorPage(QWidget):
         super().changeEvent(event)
         if event.type() == QEvent.Type.PaletteChange:
             self._style_toolbar()
+            refresh_symbol_buttons(self)
 
     def _make_tool_button(self, tool: str) -> QPushButton:
         button = QPushButton()
@@ -349,6 +399,20 @@ class EditorPage(QWidget):
             self._width_combo.setCurrentIndex(nearest)
             self._width_combo.blockSignals(False)
         self._update_actions()
+        self._update_rulers()
+
+    def _update_rulers(self) -> None:
+        selected = self._selected_tops()
+        if not selected:
+            self.horizontal_ruler.set_marker_value(None)
+            self.vertical_ruler.set_marker_value(None)
+            return
+        rects = [scene_outline(item) for item in selected]
+        bounds = rects[0]
+        for rect in rects[1:]:
+            bounds = bounds.united(rect)
+        self.horizontal_ruler.set_marker_value(bounds.right())
+        self.vertical_ruler.set_marker_value(-bounds.top())
 
     def _update_actions(self) -> None:
         tops = self._selected_tops()
@@ -457,18 +521,18 @@ class EditorPage(QWidget):
         self.canvas.command.connect(self._run_command)
         self.canvas.context_requested.connect(self._show_context_menu)
         self.scene.selectionChanged.connect(self._on_selection_changed)
-        self.horizontal_ruler = RulerWidget(self.canvas, Qt.Orientation.Horizontal)
-        self.vertical_ruler = RulerWidget(self.canvas, Qt.Orientation.Vertical)
+        self.horizontal_ruler = RulerWidget(self.canvas, Qt.Orientation.Horizontal, mirrored=True, edge_origin=True)
+        self.vertical_ruler = RulerWidget(self.canvas, Qt.Orientation.Vertical, edge_origin=True)
         corner = QLabel("mm")
         corner.setAlignment(Qt.AlignmentFlag.AlignCenter)
         corner.setFixedSize(self.vertical_ruler.width(), self.horizontal_ruler.height())
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(0)
-        grid.addWidget(corner, 0, 0)
-        grid.addWidget(self.horizontal_ruler, 0, 1)
-        grid.addWidget(self.vertical_ruler, 1, 0)
-        grid.addWidget(self.canvas, 1, 1)
+        grid.addWidget(self.vertical_ruler, 0, 0)
+        grid.addWidget(self.canvas, 0, 1)
+        grid.addWidget(corner, 1, 0)
+        grid.addWidget(self.horizontal_ruler, 1, 1)
         layout.addLayout(grid, 1)
         self._load()
         self._save_timer = QTimer(self)
@@ -482,6 +546,7 @@ class EditorPage(QWidget):
     def _on_scene_changed(self, _regions) -> None:
         self._save_timer.start()
         self._update_actions()
+        self._update_rulers()
 
     def _make_action_button(self, symbol: str, label: str, slot) -> QPushButton:
         button = QPushButton()
@@ -640,10 +705,16 @@ class EditorPage(QWidget):
             self.send_to_playground.emit(str(path))
 
     def _export_png(self, items: list[QGraphicsItem], path: Path) -> bool:
-        """Renders the design as black on white at EXPORT_PX_PER_MM, the way the playground expects artwork."""
-        bounds = QRectF()
-        for item in items:
-            bounds = bounds.united(item.sceneBoundingRect())
+        """Renders a black-on-white copy of the design at EXPORT_PX_PER_MM; the editor items are not touched."""
+        clone = QGraphicsScene()
+        for entry in self._entries(items):
+            try:
+                clone.addItem(item_from_dict(entry, QColor("black")))
+            except (KeyError, TypeError, ValueError, IndexError):
+                continue
+        bounds = clone.itemsBoundingRect()
+        if bounds.isEmpty():
+            return False
         bounds = bounds.adjusted(-EXPORT_MARGIN_MM, -EXPORT_MARGIN_MM, EXPORT_MARGIN_MM, EXPORT_MARGIN_MM)
         px_per_mm = min(EXPORT_PX_PER_MM, EXPORT_MAX_PX / max(bounds.width(), bounds.height()))
         image = QImage(
@@ -652,15 +723,9 @@ class EditorPage(QWidget):
             QImage.Format.Format_RGB32,
         )
         image.fill(Qt.GlobalColor.white)
-        selected = self.scene.selectedItems()
-        self.scene.clearSelection()
-        recolour(items, QColor("black"))
         painter = QPainter(image)
-        self.scene.render(painter, QRectF(image.rect()), bounds)
+        clone.render(painter, QRectF(image.rect()), bounds)
         painter.end()
-        recolour(items, self.canvas.palette().windowText().color())
-        for item in selected:
-            item.setSelected(True)
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
         except OSError as error:

@@ -180,11 +180,15 @@ class RulerWidget(QWidget):
 
     THICKNESS = 26
 
-    def __init__(self, view: PreviewView, orientation: Qt.Orientation) -> None:
+    def __init__(
+        self, view: PreviewView, orientation: Qt.Orientation, mirrored: bool = False, edge_origin: bool = False
+    ) -> None:
         super().__init__()
         self.view = view
         self.orientation = orientation
         self.horizontal = orientation == Qt.Orientation.Horizontal
+        self.mirrored = mirrored
+        self.edge_origin = edge_origin
         self.marker_value: float | None = None
         self.span: tuple[float, float, str] | None = None
         if self.horizontal:
@@ -202,6 +206,14 @@ class RulerWidget(QWidget):
     def set_span(self, start: float | None, end: float | None = None, text: str = "") -> None:
         self.span = None if start is None or end is None else (start, end, text)
         self.update()
+
+    def _origin(self) -> float:
+        """Scene value (or machine Y) that reads as 0; the view's bottom-left corner when edge_origin is set."""
+        if not self.edge_origin:
+            return 0.0
+        if self.horizontal:
+            return self.view.mapToScene(QPoint(0, 0)).x()
+        return -self.view.mapToScene(QPoint(0, self.height())).y()
 
     @staticmethod
     def _pick_step(pixels_per_mm: float, minimum_pixels: float = 64.0) -> tuple[float, int]:
@@ -236,14 +248,15 @@ class RulerWidget(QWidget):
         font.setPointSizeF(max(8.0, self.font().pointSizeF() - 2))
         painter.setFont(font)
         length = self.width() if not self.horizontal else self.height()
+        origin = self._origin()
 
         if self.horizontal:
-            first = self.view.mapToScene(QPoint(0, 0)).x()
-            last = self.view.mapToScene(QPoint(self.width(), 0)).x()
+            first = self.view.mapToScene(QPoint(0, 0)).x() - origin
+            last = self.view.mapToScene(QPoint(self.width(), 0)).x() - origin
         else:
             # Machine Y is the negated scene Y, so the bottom of the view is the smallest value.
-            first = -self.view.mapToScene(QPoint(0, self.height())).y()
-            last = -self.view.mapToScene(QPoint(0, 0)).y()
+            first = -self.view.mapToScene(QPoint(0, self.height())).y() - origin
+            last = -self.view.mapToScene(QPoint(0, 0)).y() - origin
 
         start = math.floor(first / minor) * minor
         count = int(round((last - start) / minor)) + 2
@@ -256,14 +269,17 @@ class RulerWidget(QWidget):
             if not major and not draw_minor:
                 continue
             if self.horizontal:
-                position = self.view.mapFromScene(QPointF(value, 0)).x()
+                position = self.view.mapFromScene(QPointF(origin + value, 0)).x()
             else:
-                position = self.view.mapFromScene(QPointF(0, -value)).y()
+                position = self.view.mapFromScene(QPointF(0, -(origin + value))).y()
             is_origin = major and abs(value) < step * 1e-6
             painter.setPen(QPen(origin_color if is_origin else tick_color, 1))
             tick = length - 1 if major else length * 0.35
             if self.horizontal:
-                painter.drawLine(position, int(length - tick), position, length)
+                if self.mirrored:
+                    painter.drawLine(position, 0, position, int(tick))
+                else:
+                    painter.drawLine(position, int(length - tick), position, length)
             else:
                 painter.drawLine(int(length - tick), position, length, position)
             if major:
@@ -280,7 +296,7 @@ class RulerWidget(QWidget):
 
         if self.marker_value is not None:
             red = QColor("#ff3b30")
-            text = f"{self.marker_value:.3f}"
+            text = f"{self.marker_value - self._origin():.3f}"
             painter.setBrush(red)
             painter.setPen(QPen(red, 1))
             if self.horizontal:
@@ -323,7 +339,8 @@ class RulerWidget(QWidget):
 
         painter.setPen(QPen(palette.color(QPalette.ColorRole.Mid), 1))
         if self.horizontal:
-            painter.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
+            edge = 0 if self.mirrored else self.height() - 1
+            painter.drawLine(0, edge, self.width(), edge)
         else:
             painter.drawLine(self.width() - 1, 0, self.width() - 1, self.height())
 

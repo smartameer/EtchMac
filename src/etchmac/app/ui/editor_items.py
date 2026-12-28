@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import base64
 import math
+import uuid
 from collections.abc import Iterator
 
+from PyQt6 import sip
 from PyQt6.QtCore import QBuffer, QIODevice, QPointF, QRectF, Qt
 from PyQt6.QtGui import QBrush, QColor, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap
 from PyQt6.QtWidgets import (
@@ -31,6 +33,18 @@ RADIUS_GREEN = QColor("#30d158")
 
 def _square(centre: QPointF, size: float) -> QRectF:
     return QRectF(centre.x() - size / 2, centre.y() - size / 2, size, size)
+
+
+ITEM_ID_KEY = 1
+
+
+def _item_id(item: QGraphicsItem) -> str:
+    existing = item.data(ITEM_ID_KEY)
+    if existing:
+        return str(existing)
+    new_id = str(uuid.uuid4())
+    item.setData(ITEM_ID_KEY, new_id)
+    return new_id
 
 
 class ShapeItem(QGraphicsItem):
@@ -130,6 +144,9 @@ class ShapeItem(QGraphicsItem):
         if not self.oval and _square(self._radius_dot(), DOT_SIZE).contains(pos):
             return "radius"
         return None
+
+    def is_resizing(self) -> bool:
+        return self._drag not in (None, "radius")
 
     def _resize(self, pos: QPointF) -> None:
         left, top, right, bottom = self._rect.left(), self._rect.top(), self._rect.right(), self._rect.bottom()
@@ -262,6 +279,9 @@ class LineItem(QGraphicsItem):
             path.lineTo(point)
         return path
 
+    def is_resizing(self) -> bool:
+        return self._drag is not None
+
     def _handle_points(self) -> list[QPointF]:
         return [self._points[0], self._points[-1]]
 
@@ -318,6 +338,24 @@ class ImageItem(_NoSelectionFrame, QGraphicsPixmapItem):
         return self._png
 
 
+def scene_outline(item: QGraphicsItem) -> QRectF:
+    """Bounds of the drawn geometry in scene millimetres, without selection handles."""
+    if isinstance(item, ShapeItem):
+        return item.mapRectToScene(item.rect())
+    if isinstance(item, LineItem):
+        xs = [item.mapToScene(p).x() for p in item.points()]
+        ys = [item.mapToScene(p).y() for p in item.points()]
+        return QRectF(QPointF(min(xs), min(ys)), QPointF(max(xs), max(ys)))
+    children = item.childItems()
+    if children:
+        rects = [scene_outline(child) for child in children]
+        combined = rects[0]
+        for rect in rects[1:]:
+            combined = combined.united(rect)
+        return combined
+    return item.sceneBoundingRect()
+
+
 def iter_items(items: list[QGraphicsItem]) -> Iterator[QGraphicsItem]:
     """Yields the items and all of their descendants."""
     for item in items:
@@ -367,6 +405,7 @@ def ungroup_items(scene: QGraphicsScene, group: QGraphicsItemGroup) -> list[QGra
     children = group.childItems()
     scene.destroyItemGroup(group)
     for child in children:
+        sip.transferto(child, scene)
         _unlock(child)
     return children
 
@@ -387,7 +426,7 @@ def _unlock(item: QGraphicsItem) -> None:
 def item_to_dict(item: QGraphicsItem) -> dict | None:
     if isinstance(item, QGraphicsItemGroup):
         children = [entry for entry in (item_to_dict(child) for child in item.childItems()) if entry is not None]
-        entry: dict = {"kind": "group", "children": children}
+        entry: dict = {"kind": "group", "children": children, "member_ids": [child["id"] for child in children]}
     elif isinstance(item, LineItem):
         entry = {"kind": "line", "points": [[p.x(), p.y()] for p in item.points()], "line_width": item.line_width}
     elif isinstance(item, TextItem):
@@ -407,7 +446,17 @@ def item_to_dict(item: QGraphicsItem) -> dict | None:
     else:
         return None
     origin = item.transformOriginPoint()
+    outline = scene_outline(item)
     entry.update(
+        id=_item_id(item),
+        bounds={
+            "x0": outline.left(),
+            "y0": outline.top(),
+            "x1": outline.right(),
+            "y1": outline.bottom(),
+            "width": outline.width(),
+            "height": outline.height(),
+        },
         pos=[item.pos().x(), item.pos().y()],
         origin=[origin.x(), origin.y()],
         rotation=item.rotation(),
@@ -451,6 +500,7 @@ def item_from_dict(entry: dict, colour: QColor) -> QGraphicsItem:
     else:
         raise ValueError(f"unknown item kind: {kind}")
     _apply_transform(item, entry)
+    item.setData(ITEM_ID_KEY, entry.get("id") or str(uuid.uuid4()))
     return item
 
 

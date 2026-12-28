@@ -72,6 +72,7 @@ class LayoutMixin:
         self._auto_sleep = self._settings.value("autoSleep", False, type=bool)
         self._theme = self._settings.value("theme", "system", type=str)
         self._solid_pixels = self._settings.value("solidPixels", True, type=bool)
+        self._start_with_editor = self._settings.value("startWithEditor", False, type=bool)
         self._apply_theme()
         self._build_menu()
 

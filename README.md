@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/app-icon-1024.png" alt="EtchMac icon" width="128">
+</p>
+
 # EtchMac for macOS
 
 <p>

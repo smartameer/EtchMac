@@ -247,6 +247,9 @@ class ConnectionMixin:
 
     def _apply_status(self, report: GrblStatus) -> None:
         self.status_report = report
+        self.events.status_changed.emit(report)
+
+    def _on_status_changed(self, report: GrblStatus) -> None:
         if report.state == "Alarm":
             self.alarm_message = self.alarm_message or "Controller reports Alarm state; no ALARM:n code was received."
         else:
@@ -260,6 +263,9 @@ class ConnectionMixin:
         self._update_controls()
 
     def _set_status(self, state: str) -> None:
+        self.events.machine_state_changed.emit(state)
+
+    def _render_status_chip(self, state: str) -> None:
         dots = {
             "Idle": "#30d158",
             "Run": "#0a84ff",

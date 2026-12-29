@@ -10,7 +10,7 @@ from PyQt6.QtSerialPort import QSerialPort
 from PyQt6.QtWidgets import QApplication, QGraphicsEllipseItem, QMainWindow, QMessageBox
 
 from .. import __version__
-from ..events import EventBus
+from ..events import AppEvents
 from ..grbl import GCodeStreamer, GrblLineBuffer, GrblStatus, StreamState
 from .features.artwork import ArtworkMixin
 from .features.connection import ConnectionMixin
@@ -41,7 +41,7 @@ class LaserControllerWindow(
 ):
     def __init__(self, demo_mode: bool = False) -> None:
         super().__init__()
-        self.events = EventBus()
+        self.events = AppEvents(self)
         self.demo_mode = demo_mode
         self.connected = False
         self.connecting = False
@@ -86,6 +86,7 @@ class LaserControllerWindow(
         self.preview_timer.timeout.connect(self.render_preview)
 
         self._build_interface()
+        self._connect_app_events()
         self._style_widgets()
         self.populate_ports()
         self._set_connected(False)
@@ -95,6 +96,74 @@ class LaserControllerWindow(
             self.show_playground()
         else:
             self.show_projects()
+
+    def _connect_app_events(self) -> None:
+        """Single wiring table: every app event is handled by exactly one feature method."""
+        e = self.events
+        # Files and projects
+        e.select_image_requested.connect(self.select_image)
+        e.open_gcode_requested.connect(self.open_gcode)
+        e.save_gcode_requested.connect(self.save_gcode)
+        e.generate_gcode_requested.connect(self.generate_gcode)
+        e.show_editor_requested.connect(self.show_editor)
+        e.show_projects_requested.connect(self.show_projects)
+        e.show_playground_requested.connect(self.show_playground)
+        e.show_settings_requested.connect(self.show_settings)
+        e.save_project_requested.connect(self.save_project)
+        e.save_project_as_requested.connect(self.save_project_as)
+        e.export_project_requested.connect(self.export_project)
+        e.import_project_requested.connect(self.import_project)
+        e.open_project_requested.connect(self._open_project_folder)
+        e.project_deleted.connect(self._forget_deleted_project)
+        e.new_playground_requested.connect(self._new_playground)
+        e.send_to_playground_requested.connect(self._send_to_playground)
+        # Preview
+        e.fit_preview_requested.connect(self.fit_preview)
+        e.toggle_selection_requested.connect(self.toggle_selection)
+        e.depth_view_toggled.connect(self._toggle_depth_view)
+        e.refresh_depth_view_requested.connect(self._refresh_depth_view)
+        # Machine and connection
+        e.populate_ports_requested.connect(self.populate_ports)
+        e.toggle_connection_requested.connect(self.toggle_connection)
+        e.disconnect_requested.connect(self.disconnect_serial)
+        e.toggle_sleep_requested.connect(self.toggle_sleep)
+        e.show_alarms_requested.connect(self.show_alarms)
+        e.return_to_zero_requested.connect(self.return_to_zero)
+        e.set_work_zero_requested.connect(self.set_work_zero)
+        e.send_command_requested.connect(self.send_command)
+        e.joystick_jog_requested.connect(self._on_joystick_jog)
+        e.jog_requested.connect(self.jog)
+        e.start_laser_test_requested.connect(self.start_laser_test)
+        e.stop_laser_test_requested.connect(self.stop_laser_test)
+        e.air_assist_toggled.connect(self._on_air_assist_toggled)
+        e.air_output_changed.connect(self._on_air_output_changed)
+        # Artwork and laser settings
+        e.aspect_lock_toggled.connect(self._on_aspect_lock_toggled)
+        e.width_changed.connect(self._on_width_changed)
+        e.height_changed.connect(self._on_height_changed)
+        e.passes_changed.connect(self._on_passes_changed)
+        # Job
+        e.frame_job_requested.connect(self.frame_job)
+        e.start_job_requested.connect(self.start_job)
+        e.toggle_pause_requested.connect(self.toggle_pause)
+        e.abort_job_requested.connect(self.abort_job)
+        # Machine status
+        e.status_changed.connect(self._on_status_changed)
+        e.machine_state_changed.connect(self._render_status_chip)
+        # Console
+        e.log_requested.connect(self._append_log)
+
+    def _sync_source_buttons(self) -> None:
+        in_editor = self.pages.currentWidget() is self.editor
+        in_playground = self.pages.currentWidget() is self.playground
+        source = getattr(self, "artwork_source", None)
+        active = (
+            (self.image_button, in_playground and source == "image"),
+            (self.gcode_open_button, in_playground and source == "gcode"),
+            (self.editor_open_button, in_editor),
+        )
+        for button, is_active in active:
+            button.setDefault(is_active)
 
     def _update_controls(self) -> None:
         busy = self.streamer.is_active
@@ -135,6 +204,7 @@ class LaserControllerWindow(
         self.image_button.setEnabled(not busy)
         self.gcode_open_button.setEnabled(not busy)
         self.generate_button.setEnabled(self.image_path is not None and not busy)
+        self._sync_source_buttons()
         in_playground = self.pages.currentWidget() is self.playground
         has_gcode = bool(self.gcode_editor.toPlainText().strip())
         self.save_project_action.setEnabled(in_playground and has_gcode and not busy)
@@ -152,6 +222,9 @@ class LaserControllerWindow(
         self.workspace_tabs.set_status(message, fade_after_ms)
 
     def _log(self, prefix: str, message: str, color: str) -> None:
+        self.events.log_requested.emit(prefix, message, color)
+
+    def _append_log(self, prefix: str, message: str, color: str) -> None:
         if not self._dark_appearance():
             color = QColor(color).darker(190).name()
         self.console.append(f'<span style="color:{color}"><b>{html.escape(prefix)}</b>  {html.escape(message)}</span>')

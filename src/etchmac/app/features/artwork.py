@@ -25,6 +25,7 @@ class ArtworkMixin:
             # The previous image's G-code would otherwise stay on the preview as a second layer.
             self.gcode_editor.clear()
         self.image_path = path
+        self.artwork_source = "image"
         self.crop_fraction = None
         self._exit_selection_mode()
         pixmap = QPixmap(str(path))
@@ -32,7 +33,7 @@ class ArtworkMixin:
         self.aspect_ratio = pixmap.width() / pixmap.height() if self.artwork_pixmap else None
         if self.aspect_lock.isChecked():
             self._apply_aspect_from_width()
-        self.selected_file_label.setText(self.image_path.name)
+
         self._update_controls()
         self.render_preview()
 

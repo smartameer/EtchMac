@@ -269,7 +269,6 @@ class ProjectsMixin:
         self.air_output.blockSignals(False)
         self.air_toggle.blockSignals(False)
 
-        self.selected_file_label.setText(project.get("artwork_name") or "No artwork selected")
         self.gcode_editor.setPlainText(project.get("gcode", ""))
         self._update_controls()
         self.render_preview()

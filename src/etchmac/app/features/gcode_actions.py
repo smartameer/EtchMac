@@ -62,7 +62,8 @@ class GcodeMixin:
             QMessageBox.critical(self, "Open failed", str(error))
             return
         self.gcode_editor.setPlainText(content)
-        self.selected_file_label.setText(Path(filename).name)
+        self.artwork_source = "gcode"
+        self._update_controls()
         self.render_preview()
 
     def save_gcode(self) -> None:

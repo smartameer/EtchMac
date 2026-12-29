@@ -12,8 +12,18 @@ class MachineMixin:
             "Sleep controller",
             "Send $SLP? The steppers will be disabled and GRBL must be reset before it moves again.",
         )
-        if answer == QMessageBox.StandardButton.Yes:
-            self.send_command("$SLP")
+        if answer == QMessageBox.StandardButton.Yes and self.send_command("$SLP"):
+            self.sleeping = True
+            self._update_controls()
+
+    def toggle_sleep(self) -> None:
+        if self.sleeping:
+            self.send_realtime(b"\x18")  # soft reset wakes GRBL from sleep
+            self.sleeping = False
+            self._log("INFO", "Controller woken with soft reset", "#8fc7ff")
+            self._update_controls()
+        else:
+            self.sleep_machine()
 
     def set_home_position(self) -> None:
         if not self.connected or self.streamer.is_active:

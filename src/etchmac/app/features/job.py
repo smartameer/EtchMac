@@ -80,6 +80,7 @@ class JobMixin:
         self._update_controls()
         self._show_bottom_tab(self.console)
         self._log("JOB", f"Started {total:,}-line job", "#f0a46c")
+        self._show_status(f"Job started: {total:,} lines")
         self._send_next_job_line()
 
     def _send_next_job_line(self) -> None:
@@ -96,10 +97,12 @@ class JobMixin:
             self.send_realtime(b"!")
             self.streamer.pause()
             self._log("JOB", "Feed hold requested", "#f0ce7a")
+            self._show_status("Job paused")
         elif self.streamer.state == StreamState.PAUSED:
             self.send_realtime(b"~")
             self.streamer.resume()
             self._log("JOB", "Cycle resume requested", "#74dfaa")
+            self._show_status("Job resumed")
             if self.streamer.in_flight is None:
                 self._send_next_job_line()
         self._update_controls()
@@ -124,11 +127,15 @@ class JobMixin:
         self.progress_bar.setValue(0)
         self.job_detail_label.setText("Job aborted")
         self._log("JOB", "Job aborted with feed hold and soft reset", "#ff8993")
+        self._show_status("Job aborted")
         self._update_controls()
 
     def _update_job_progress(self) -> None:
         progress = round(self.streamer.progress * 100)
         self.progress_bar.setValue(progress)
+        if self.streamer.state == StreamState.RUNNING:
+            x, y = self.current_position[:2]
+            self._show_status(f"Job {progress}% · X {x:.2f} Y {y:.2f}", fade_after_ms=0)
         remaining = self.streamer.estimated_remaining
         remaining_text = "calculating" if remaining is None else self._format_duration(remaining)
         self.job_detail_label.setText(
@@ -141,6 +148,7 @@ class JobMixin:
         duration = self._format_duration(self.streamer.elapsed)
         self.job_detail_label.setText(f"Completed in {duration}")
         self._log("JOB", f"Completed in {duration}", "#74dfaa")
+        self._show_status(f"Job completed in {duration}")
         if self._auto_sleep and self.connected:
             self.send_command("$SLP")
         self._update_controls()

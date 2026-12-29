@@ -16,6 +16,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import QApplication, QFrame, QHBoxLayout, QPushButton
 
 from ...appearance import is_dark
+from .sf_symbols import refresh_symbol_buttons
 
 
 class ThemeMixin:
@@ -37,6 +38,7 @@ class ThemeMixin:
         self.crop_button.setIcon(self._symbol_icon("crop", text_colour))
         self.resize_button.setIcon(self._symbol_icon("resize", text_colour))
         self.emergency_button.setIcon(self._symbol_icon("stop", self._system_tint("red", self.palette())))
+        refresh_symbol_buttons(self)
         self.unlock_button.setIcon(self._lock_icon(True, text_colour))
         self.aspect_lock.setIcon(
             self._lock_icon(self.aspect_lock.isChecked(), self._icon_colour(accent=self.aspect_lock.isChecked()))

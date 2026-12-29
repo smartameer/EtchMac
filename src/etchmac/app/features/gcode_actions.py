@@ -43,6 +43,7 @@ class GcodeMixin:
         self.render_preview()
         self._refresh_depth_view()
         self._log("INFO", f"Generated {len(commands):,} G-code lines", "#8fc7ff")
+        self._show_status(f"G-code generated: {len(commands):,} lines")
 
     def _on_passes_changed(self, _value: int) -> None:
         if self.image_path is None or self.streamer.is_active:

@@ -24,9 +24,19 @@ from PyQt6.QtWidgets import (
 
 from ...appearance import field_colours, install_pointer_cursor
 from ...depth_view import DepthView
-from ...widgets import BottomPanel, PopupField, PreviewView, RulerWidget
+from ...widgets import (
+    ArtworkCard,
+    GcodeConsole,
+    JobCard,
+    LaserAndFeedCard,
+    MotionCard,
+    PopupField,
+    PreviewView,
+    RulerWidget,
+)
 from .editor_page import EditorPage
 from .projects_view import ProjectsView
+from .sf_symbols import set_symbol_button, sf_icon
 
 
 class LayoutMixin:
@@ -44,13 +54,18 @@ class LayoutMixin:
         root_layout = QVBoxLayout(root)
         root_layout.setContentsMargins(16, 12, 16, 12)
         root_layout.setSpacing(12)
-        root_layout.addLayout(self._build_top_bar())
-
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setChildrenCollapsible(False)
         splitter.setHandleWidth(10)
-        control_panel = self._build_control_panel()
-        splitter.addWidget(control_panel)
+        sidebar = QWidget()
+        sidebar.setMinimumWidth(350)
+        sidebar.setMaximumWidth(480)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(0, 0, 0, 0)
+        sidebar_layout.setSpacing(12)
+        sidebar_layout.addLayout(self._build_top_bar())
+        sidebar_layout.addWidget(self._build_control_panel(), 1)
+        splitter.addWidget(sidebar)
         splitter.addWidget(self._build_workspace())
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -76,14 +91,16 @@ class LayoutMixin:
         self._start_with_editor = self._settings.value("startWithEditor", False, type=bool)
         self._apply_theme()
         self._build_menu()
+        if self._settings.value("bottomCollapsed", False, type=bool):
+            self._set_bottom_collapsed(True)
 
     def _build_top_bar(self) -> QHBoxLayout:
         bar = QHBoxLayout()
         bar.setSpacing(10)
 
         self.port_combo = PopupField()
-        self.port_combo.setMinimumWidth(260)
-        self.port_combo.setMaximumWidth(420)
+        self.port_combo.setMinimumWidth(220)
+        self.port_combo.setMaximumWidth(380)
         self.port_combo.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.port_combo.activated.connect(lambda _index: self.port_combo.clearFocus())
         text_colour = self._icon_colour()
@@ -97,14 +114,31 @@ class LayoutMixin:
         self.connect_button.setToolTip("Connect to the selected port at 115200 baud")
         self.connect_button.clicked.connect(self.toggle_connection)
         bar.addWidget(self.port_combo)
-        bar.addWidget(self._segment(self.refresh_button, self.connect_button))
+        self.port_segment = self._segment(self.refresh_button, self.connect_button)
+        bar.addWidget(self.port_segment)
 
         self.emergency_button = QPushButton()
         self.emergency_button.setIcon(self._symbol_icon("stop", self._system_tint("red", self.palette())))
-        self.emergency_button.setToolTip("Emergency stop")
-        self.emergency_button.clicked.connect(lambda: self.abort_job(confirm=False))
-        self.stop_segment = self._segment(self.emergency_button)
+        self.emergency_button.setToolTip("Disconnect from the controller")
+        self.emergency_button.clicked.connect(self.disconnect_serial)
+        self.sleep_button = QPushButton()
+        set_symbol_button(self.sleep_button, "eye.slash", "Sleep", tooltip="Put the controller to sleep ($SLP)")
+        self.sleep_button.clicked.connect(self.toggle_sleep)
+        self.stop_segment = self._segment(self.emergency_button, self.sleep_button)
         bar.addWidget(self.stop_segment)
+
+        self.alarm_button = QPushButton()
+        self.alarm_button.setToolTip("Alarm active: view details and clear with $X")
+        self.alarm_button.setAccessibleName("Alarm")
+        alarm_icon = sf_icon("bell", QColor("#ff453a"))
+        if alarm_icon is None:
+            self.alarm_button.setText("Alarm")
+        else:
+            self.alarm_button.setIcon(alarm_icon)
+        self.alarm_button.clicked.connect(self.show_alarms)
+        self.alarm_segment = self._segment(self.alarm_button)
+        self.alarm_segment.setVisible(False)
+        bar.addWidget(self.alarm_segment)
 
         self.fit_button = QPushButton()
         self.fit_button.setIcon(self._symbol_icon("fit", text_colour))
@@ -127,14 +161,17 @@ class LayoutMixin:
         self.depth_button.toggled.connect(self._toggle_depth_view)
         self.fit_segment = self._segment(self.fit_button, self.crop_button, self.resize_button, self.depth_button)
         self.fit_segment.setVisible(False)
-        bar.addWidget(self.fit_segment)
 
         bar.addStretch(1)
-
         self.status_chip = QLabel("DISCONNECTED")
         self.status_chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        bar.addWidget(self.status_chip)
         return bar
+
+    def _sync_sleep_button(self) -> None:
+        if self.sleeping:
+            set_symbol_button(self.sleep_button, "eye", "Wake", tooltip="Wake the controller with a soft reset")
+        else:
+            set_symbol_button(self.sleep_button, "eye.slash", "Sleep", tooltip="Put the controller to sleep ($SLP)")
 
     def _build_control_panel(self) -> QScrollArea:
         scroll = QScrollArea()
@@ -149,10 +186,10 @@ class LayoutMixin:
         layout.setContentsMargins(0, 0, 10, 0)
         layout.setSpacing(18)
 
-        layout.addWidget(self._build_motion_card())
-        layout.addWidget(self._build_artwork_card())
-        layout.addWidget(self._build_laser_card())
-        layout.addWidget(self._build_job_card())
+        layout.addWidget(MotionCard(self))
+        layout.addWidget(ArtworkCard(self))
+        layout.addWidget(LaserAndFeedCard(self))
+        layout.addWidget(JobCard(self))
         layout.addStretch()
         scroll.setWidget(panel)
         return scroll
@@ -204,11 +241,17 @@ class LayoutMixin:
         self.depth_view.setVisible(False)
         grid.addWidget(self.preview_view, 1, 1)
         grid.addWidget(self.depth_view, 1, 1)
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 6)
+        header.addWidget(self.fit_segment)
+        header.addStretch(1)
+        header.addWidget(self.status_chip)
+        outer.addLayout(header)
         outer.addLayout(grid, 1)
         return container
 
-    def _build_bottom_panel(self) -> BottomPanel:
-        panel = BottomPanel()
+    def _build_bottom_panel(self) -> GcodeConsole:
+        panel = GcodeConsole()
 
         self.gcode_editor = QTextEdit()
         self.gcode_editor.setAcceptRichText(False)
@@ -250,6 +293,7 @@ class LayoutMixin:
             splitter.setSizes([max(total - self._bottom_height, 160), self._bottom_height])
         splitter.handle(1).setEnabled(not collapsed)
         self.bottom_collapsed = collapsed
+        self._settings.setValue("bottomCollapsed", collapsed)
 
     def _show_bottom_tab(self, widget: QWidget) -> None:
         self._set_bottom_collapsed(False)

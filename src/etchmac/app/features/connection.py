@@ -57,7 +57,12 @@ class ConnectionMixin:
         self.serial_port.setFlowControl(QSerialPort.FlowControl.NoFlowControl)
 
         if not self.serial_port.open(QIODeviceBase.OpenModeFlag.ReadWrite):
-            QMessageBox.critical(self, "Connection failed", self.serial_port.errorString())
+            self._log("ERR", f"Could not open {port_name}: {self.serial_port.errorString()}", "#ff8993")
+            QMessageBox.critical(
+                self,
+                "Unable to connect",
+                "Device may be offline. Please try again after turning it on.",
+            )
             return
 
         self.connecting = True
@@ -88,6 +93,7 @@ class ConnectionMixin:
             self.serial_port.close()
         self.connected = False
         self.connecting = False
+        self.sleeping = False
         self._air_assist_forced_off()
         self.status_report = GrblStatus(raw="", state="Disconnected")
         self._set_status("Disconnected")

@@ -10,6 +10,7 @@ from PyQt6.QtSerialPort import QSerialPort
 from PyQt6.QtWidgets import QApplication, QGraphicsEllipseItem, QMainWindow, QMessageBox
 
 from .. import __version__
+from ..events import EventBus
 from ..grbl import GCodeStreamer, GrblLineBuffer, GrblStatus, StreamState
 from .features.artwork import ArtworkMixin
 from .features.connection import ConnectionMixin
@@ -19,7 +20,6 @@ from .features.job import JobMixin
 from .features.machine import MachineMixin
 from .features.preview import PreviewMixin
 from .features.projects import ProjectsMixin
-from .ui.cards import CardsMixin
 from .ui.dialogs import DialogsMixin
 from .ui.layout import LayoutMixin
 from .ui.theme import ThemeMixin
@@ -27,7 +27,6 @@ from .ui.theme import ThemeMixin
 
 class LaserControllerWindow(
     LayoutMixin,
-    CardsMixin,
     ThemeMixin,
     DialogsMixin,
     MachineMixin,
@@ -42,9 +41,11 @@ class LaserControllerWindow(
 ):
     def __init__(self, demo_mode: bool = False) -> None:
         super().__init__()
+        self.events = EventBus()
         self.demo_mode = demo_mode
         self.connected = False
         self.connecting = False
+        self.sleeping = False
         self.image_path: Path | None = None
         self.artwork_pixmap: QPixmap | None = None
         self.aspect_ratio: float | None = None  # image width / height
@@ -105,6 +106,10 @@ class LaserControllerWindow(
         self.connect_button.setEnabled((has_port and not busy) or self.connected or self.connecting)
         self.port_combo.setEnabled(not self.connected and not self.connecting)
         self.refresh_button.setEnabled(not self.connected and not self.connecting)
+        self.port_segment.setVisible(not self.connected)
+        self.alarm_segment.setVisible(self.connected and self.alarm_message is not None)
+        self._sync_sleep_button()
+        self.sleep_button.setEnabled(self.connected and not busy)
         self.start_button.setEnabled(
             self.connected and not busy and not self._frame_queue and bool(self.gcode_editor.toPlainText().strip())
         )
@@ -142,6 +147,9 @@ class LaserControllerWindow(
         self.air_toggle.setEnabled(not busy)
         self.air_output.setEnabled(not busy)
         self.pause_button.setText("Resume" if self.streamer.state == StreamState.PAUSED else "Pause")
+
+    def _show_status(self, message: str, fade_after_ms: int = 4000) -> None:
+        self.workspace_tabs.set_status(message, fade_after_ms)
 
     def _log(self, prefix: str, message: str, color: str) -> None:
         if not self._dark_appearance():
